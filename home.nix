@@ -34,6 +34,12 @@ in
 
       export PATH="$PATH:$HOME/.local/bin"
 
+      # SSH (e.g. Termius) doesn't forward COLORTERM, so TUIs like herdr fall
+      # back to 256 colors; Termius renders 24-bit color, so advertise it.
+      if [[ -n $SSH_CONNECTION && -z $COLORTERM ]]; then
+        export COLORTERM=truecolor
+      fi
+
       if command -v fnm >/dev/null 2>&1; then
         eval "$(fnm env --shell zsh)"
       fi

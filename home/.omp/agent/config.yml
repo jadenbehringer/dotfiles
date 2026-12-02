@@ -1,5 +1,4 @@
 modelRoles:
-  default: opencode-go/deepseek-v4.1-flash:high
   smol: opencode-go/deepseek-v4.1-flash:high
   slow: opencode-go/deepseek-v4.1-flash:high
   plan: opencode-go/deepseek-v4.1-flash:high
