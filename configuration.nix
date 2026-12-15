@@ -127,4 +127,19 @@
       "tailscale-app"    # Tailscale GUI + CLI (the old "tailscale" cask was renamed to this)
     ];
   };
+
+  # Homebrew doesn't upgrade packages during activation, so update omp on a
+  # schedule. Only omp; other formulae and casks are left untouched.
+  launchd.user.agents.omp-upgrade = {
+    script = ''
+      /opt/homebrew/bin/brew update
+      /opt/homebrew/bin/brew upgrade omp
+    '';
+    serviceConfig = {
+      StartCalendarInterval = { Hour = 3; Minute = 0; };
+      ProcessType = "Background";
+      StandardOutPath = "/tmp/omp-upgrade.log";
+      StandardErrorPath = "/tmp/omp-upgrade.err";
+    };
+  };
 }
