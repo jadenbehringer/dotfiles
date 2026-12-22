@@ -21,6 +21,7 @@
         specialArgs = { inherit user; };
         modules = [
           ./configuration.nix
+          ./auto-update.nix
           nix-homebrew.darwinModules.nix-homebrew
           home-manager.darwinModules.home-manager
           {
