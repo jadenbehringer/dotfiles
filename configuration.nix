@@ -123,6 +123,7 @@
       "temurin@25"       # Java 25 JDK
       "wezterm@nightly"  # conflicts with "wezterm"; keep only one
       "claude-code"
+      "herdr-app"        # Herdr desktop app (runs alongside herdr TUI)
       "font-hack-nerd-font"
       "google-chrome"
       "tailscale-app"    # Tailscale GUI + CLI (the old "tailscale" cask was renamed to this)
