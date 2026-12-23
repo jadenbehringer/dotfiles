@@ -2,7 +2,7 @@
   "model": "opus",
   "effortLevel": "low",
   "env": {
-    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+    "CLAUDE_CODE_SUBAGENT_MODEL": "opus"
   },
   "hooks": {
     "SessionStart": [
