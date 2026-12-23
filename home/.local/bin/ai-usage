@@ -365,11 +365,42 @@ def collect_opencode_go(cache_file: Path, ttl_seconds: int, force: bool, ref: dt
     return result
 
 
+def evaluate_alerts(output: dict[str, Any]) -> list[str]:
+    alerts: list[str] = []
+    lanes = output.get("lanes", {})
+    if not isinstance(lanes, dict):
+        return alerts
+
+    for lane_name, lane in lanes.items():
+        if not isinstance(lane, dict) or not lane.get("available"):
+            continue
+        for win_name, win in lane.items():
+            if not isinstance(win, dict):
+                continue
+            rem = win.get("remaining_percent")
+            if not isinstance(rem, (int, float)):
+                continue
+            if lane_name == "claude" and win_name == "five_hour" and rem < 10.0:
+                alerts.append(
+                    f"ALERT CRITICAL: {lane_name}.{win_name} remaining={rem:.2f}% (<10%) resets={win.get('resets_at')}"
+                )
+            elif rem < 20.0:
+                alerts.append(
+                    f"ALERT LOW: {lane_name}.{win_name} remaining={rem:.2f}% (<20%) resets={win.get('resets_at')}"
+                )
+    return alerts
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Return cached subscription quota JSON.")
     parser.add_argument("--max-age", type=int, default=DEFAULT_TTL_SECONDS, help="Cache TTL in seconds (default: 180)")
     parser.add_argument("--refresh", action="store_true", help="Bypass cache for live endpoints")
     parser.add_argument("--compact", action="store_true", help="Emit single-line JSON")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Exit non-zero and print alert lines if any window is <20%% remaining or claude.five_hour is <10%%",
+    )
     args = parser.parse_args()
 
     ref = now_utc()
@@ -386,6 +417,15 @@ def main() -> int:
             "opencode_go": collect_opencode_go(cache_dir / "opencode-go.json", args.max_age, args.refresh, ref),
         },
     }
+
+    if args.check:
+        alerts = evaluate_alerts(output)
+        if alerts:
+            for line in alerts:
+                print(line)
+            return 2
+        print("OK: all available usage lanes >=20% remaining (claude.five_hour >=10%)")
+        return 0
 
     if args.compact:
         json.dump(output, sys.stdout, separators=(",", ":"))
