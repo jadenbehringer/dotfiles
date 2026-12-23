@@ -182,10 +182,11 @@ in
   home.activation.piExtensions = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     pi="$HOME/.local/bin/pi"
     if [ -x "$pi" ]; then
+      export PATH="/opt/homebrew/bin:$HOME/.local/share/fnm/aliases/default/bin:$PATH"
       PI_CODING_AGENT_DIR="$HOME/.pi/profiles/vibe/agent" "$pi" list 2>/dev/null | grep -q "pi-subagents@0.91.0" || \
-        run env PI_CODING_AGENT_DIR="$HOME/.pi/profiles/vibe/agent" "$pi" install npm:pi-subagents@0.91.0
+        run env PATH="$PATH" PI_CODING_AGENT_DIR="$HOME/.pi/profiles/vibe/agent" "$pi" install npm:pi-subagents@0.91.0
       PI_CODING_AGENT_DIR="$HOME/.pi/profiles/ios/agent" "$pi" list 2>/dev/null | grep -q "simvyn@2.7.4" || \
-        run env PI_CODING_AGENT_DIR="$HOME/.pi/profiles/ios/agent" "$pi" install npm:simvyn@2.7.4
+        run env PATH="$PATH" PI_CODING_AGENT_DIR="$HOME/.pi/profiles/ios/agent" "$pi" install npm:simvyn@2.7.4
     fi
   '';
 
