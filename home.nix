@@ -32,7 +32,7 @@ in
     initContent = ''
       bindkey '^f' autosuggest-accept
 
-      export PATH="$PATH:$HOME/.local/bin"
+      export PATH="$PATH:$HOME/.local/bin:$HOME/.gemini/bin"
 
       if command -v fnm >/dev/null 2>&1; then
         eval "$(fnm env --shell zsh)"
@@ -68,6 +68,9 @@ in
       omp-opus = "omp --profile opus";
       omp-kimi = "omp --profile kimi";
       omp-spark = "omp --profile spark";
+      pi-vibe = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/vibe/agent pi";
+      pi-ios = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/ios/agent pi";
+      pi-robotics = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/robotics/agent pi";
     };
   };
 
@@ -141,9 +144,19 @@ in
   home.file.".omp/profiles/spark/agent/extensions/herdr-omp-agent-state.ts".source =
     config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.omp/agent/extensions/herdr-omp-agent-state.ts";
 
-  # One agent instruction file shared by Claude and Codex.
+  # One agent instruction file shared across harnesses.
   home.file.".claude/CLAUDE.md".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
   home.file.".codex/AGENTS.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+  home.file.".gemini/AGENTS.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+  home.file.".pi/agent/AGENTS.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+  home.file.".pi/profiles/vibe/agent/AGENTS.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+  home.file.".pi/profiles/ios/agent/AGENTS.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+  home.file.".pi/profiles/robotics/agent/AGENTS.md".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
 }
