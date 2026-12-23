@@ -56,7 +56,6 @@ in
     "antigravity"         # Antigravity 2 (agent app)
     "antigravity-ide"     # Antigravity IDE (editor); a separate product
     "visual-studio-code"
-    "grok-build-app"      # Cursor; Homebrew renamed the "cursor" cask to this
     "microsoft-excel"
     "microsoft-word"
     "microsoft-powerpoint"
