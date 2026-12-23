@@ -1,0 +1,111 @@
+# AI Setup Runbooks
+
+Short, copy-paste operational procedures. Never commit secrets.
+
+## 1. Deploy MacBook Air (`jadenbehringer`)
+
+```bash
+xcode-select --install
+curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
+# Open a new shell, then:
+mkdir -p ~/projects
+git clone git@github.com:jadenbehringer/dotfiles.git ~/projects/dotfiles
+cd ~/projects/dotfiles
+./rebuild.sh full --no-zap
+# Verify, then run full pass if comfortable with zap removals:
+./rebuild.sh full
+```
+
+Post-checks: `which agy`, `claude --version`, `pi --version`, `hc --version`, `ai-usage`.
+
+## 2. Deploy Mac mini (`angelias-mac-mini`, once username known)
+
+On the mini:
+
+```bash
+whoami; hostname; sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize
+tailscale set --ssh
+```
+
+On Studio, uncomment in `flake.nix` (replace `<user>` with `whoami`), commit, and push:
+
+```nix
+mini = mkMini "<user>";
+mini-nozap = mkMiniNoZap "<user>";
+```
+
+Back on the mini:
+
+```bash
+xcode-select --install
+curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
+mkdir -p ~/projects
+git clone git@github.com:jadenbehringer/dotfiles.git ~/projects/dotfiles
+cd ~/projects/dotfiles
+./rebuild.sh mini --no-zap
+./rebuild.sh mini
+brew services start ollama
+```
+
+See `docs/MINI-MODELS.md` for model pulls (keep resident <= 8 GB).
+
+## 3. Phone Pairing (Herdr & Heeler over Tailscale SSH)
+
+On Studio:
+
+```bash
+tailscale set --ssh
+# Or enable System Settings -> General -> Sharing -> Remote Login
+# and append ~/.ssh/id_ed25519_phone.pub to ~/.ssh/authorized_keys
+npx -y heeler-pair@latest
+```
+
+Scan the 2-minute QR code in Heeler on iPhone. Confirm the saved host uses Tailscale (`jadens-mac-studio` or `100.84.214.64`), not a LAN IP. No paid unlocks required for initial comparison.
+
+## 4. Revoke Phone Key
+
+On Studio (and mini, if added):
+
+```bash
+sed -i '' '/jaden-phone-steering-2026-12-23/d' ~/.ssh/authorized_keys
+rm -f ~/.ssh/id_ed25519_phone ~/.ssh/id_ed25519_phone.pub
+```
+
+Also remove the device in the Tailscale admin console if lost.
+
+## 5. Rotate OpenCode Go Key
+
+1. Generate a new key on `opencode.ai` and revoke the old key after updating below.
+2. Update local files (never commit, keep mode `0600`):
+   - `~/.config/ai-setup/opencode-go.env` (`export OPENCODE_GO_API_KEY='...'`)
+   - `~/.pi/profiles/{vibe,ios,robotics}/agent/auth.json` (or run `/login opencode-go` in each profile)
+   - `~/.hermes/.env` (`OPENCODE_GO_API_KEY=...`)
+3. Verify: `source ~/.config/ai-setup/opencode-go.env && ai-usage --refresh` and `agent-run pi-vibe "Reply with only: ok"`.
+
+## 6. Recover `herdr-core` (`hc`)
+
+```bash
+hc server status
+hc server restart   # keeps/recovers kept terminals
+hc ls --all
+```
+
+If missing or corrupted, reinstall without touching running TUI `herdr`:
+
+```bash
+curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+hc --version
+```
+
+## 7. Restore `omp` Auth Backup
+
+Latest backup dir: `~/.local/state/ai-setup-backups/omp-auth-20261223-140356` (mode `0600`).
+
+```bash
+BACKUP=~/.local/state/ai-setup-backups/omp-auth-20261223-140356
+cp "$BACKUP/default-agent.db" ~/.omp/agent/agent.db
+chmod 600 ~/.omp/agent/agent.db
+rm -f ~/.omp/agent/agent.db-wal ~/.omp/agent/agent.db-shm
+```
+
+Same pattern for `spark-agent.db` -> `~/.omp/profiles/spark/agent/agent.db` if needed. Remember restoring `default-agent.db` re-enables the removed `anthropic` and `google-antigravity` OAuth entries.

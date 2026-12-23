@@ -1,0 +1,8 @@
+{
+  "defaultProvider": "opencode-go",
+  "defaultModel": "deepseek-v4.1-flash",
+  "defaultThinkingLevel": "low",
+  "packages": [
+    "npm:pi-subagents@0.91.0"
+  ]
+}
