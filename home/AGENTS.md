@@ -16,6 +16,13 @@
 - If a project has a VISION.md, read it before planning, adding features, or changing scope.
   If a request conflicts with it, say so and ask before continuing. Never change it without my approval.
 
+## Model routing
+
+- Claude Code orchestrates with Opus on low effort by default (Sonnet is fine for lighter orchestration).
+- Delegate bulk subagent work to Pi profiles on OpenCode Go (`pi-vibe`, `pi-ios`, `pi-robotics` by job).
+- Use in-session Claude subagents (Sonnet) only when Pi is not suitable.
+- Use Antigravity for Gemini lane work.
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.
