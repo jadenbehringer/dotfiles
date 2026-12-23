@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Dispatch an agent task through herdr-core (hc) with explicit lane wiring.
+# Usage:
+#   agent-run <pi-vibe|pi-ios|pi-robotics|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir]
+
+usage() {
+  cat >&2 << 'EOF'
+usage: agent-run <pi-vibe|pi-ios|pi-robotics|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir]
+EOF
+  exit 1
+}
+
+[ "$#" -ge 2 ] || usage
+LANE="$1"
+TASK="$2"
+shift 2
+
+BG=0
+NAME=""
+CWD="$PWD"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --bg) BG=1; shift ;;
+    --name) NAME="${2:?--name requires a value}"; shift 2 ;;
+    --cwd) CWD="${2:?--cwd requires a value}"; shift 2 ;;
+    -h|--help) usage ;;
+    *) echo "agent-run: unknown arg: $1" >&2; usage ;;
+  esac
+done
+
+HC="$HOME/.local/bin/hc"
+if ! [ -x "$HC" ]; then
+  HC="$(command -v hc || true)"
+fi
+[ -n "$HC" ] && [ -x "$HC" ] || { echo "agent-run: hc not found" >&2; exit 1; }
+
+[ -n "$NAME" ] || NAME="${LANE}-$(date +%H%M%S)"
+HC_ARGS=(run --bg --name "$NAME" --cwd "$CWD")
+
+PI_BIN="$HOME/.local/bin/pi"
+CLAUDE_BIN="/opt/homebrew/bin/claude"
+[ -x "$CLAUDE_BIN" ] || CLAUDE_BIN="$(command -v claude || true)"
+HERMES_BIN="$HOME/.local/bin/hermes"
+[ -x "$HERMES_BIN" ] || HERMES_BIN="$(command -v hermes || true)"
+
+case "$LANE" in
+  pi-vibe)
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/vibe/agent" --model opencode-go/deepseek-v4.1-flash --thinking low --no-session --print "$TASK")
+    ;;
+  pi-ios)
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/ios/agent" --model opencode-go/deepseek-v4.1-flash --thinking low --no-session --print "$TASK")
+    ;;
+  pi-robotics)
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/robotics/agent" --model opencode-go/deepseek-v4.1-flash --thinking low --no-session --print "$TASK")
+    ;;
+  claude)
+    CMD=("$CLAUDE_BIN" --model opus --effort low --print "$TASK")
+    ;;
+  hermes)
+    CMD=("$HERMES_BIN" --in "$CWD" chat -q "$TASK")
+    ;;
+  *)
+    echo "agent-run: unknown lane: $LANE" >&2
+    usage
+    ;;
+esac
+
+SPAWN_JSON="$("$HC" "${HC_ARGS[@]}" -- "${CMD[@]}")"
+ADDR="$(printf '%s' "$SPAWN_JSON" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("address") or "")')"
+[ -n "$ADDR" ] || { echo "agent-run: failed to parse hc address: $SPAWN_JSON" >&2; exit 1; }
+
+echo "lane=$LANE name=$NAME address=$ADDR cwd=$CWD"
+echo "wait: $HC wait $ADDR"
+echo "read: $HC read $ADDR"
+echo "clean: $HC rm $ADDR"
+
+if [ "$BG" -eq 0 ]; then
+  "$HC" wait "$ADDR"
+  "$HC" read "$ADDR"
+fi

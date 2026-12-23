@@ -128,6 +128,10 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/ai-usage";
   home.file.".local/bin/claude-statusline".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/claude-statusline";
+  home.file.".local/bin/agent-run".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/agent-run";
+  home.file.".local/bin/agent-worktree".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/agent-worktree";
 
   # omp: only the config files; ~/.omp also holds dbs, sessions, and auth.
   home.file.".omp/agent/config.yml".source =

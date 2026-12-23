@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Manage parallel agent git worktrees beside the current repository.
+# Usage:
+#   agent-worktree <slug>           Create ../<repo>-<slug> on branch agent/<slug>
+#   agent-worktree --done <slug>    Show diff stat and remove worktree only if clean
+
+usage() {
+  cat >&2 << 'EOF'
+usage:
+  agent-worktree <slug>
+  agent-worktree --done <slug>
+EOF
+  exit 1
+}
+
+[ "$#" -ge 1 ] || usage
+MODE="create"
+if [ "$1" = "--done" ]; then
+  MODE="done"
+  shift
+fi
+[ "$#" -eq 1 ] || usage
+SLUG="$1"
+
+case "$SLUG" in
+  ""|*/*|*' '*) echo "agent-worktree: invalid slug: $SLUG" >&2; exit 1 ;;
+esac
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  echo "agent-worktree: not inside a git repository" >&2
+  exit 1
+}
+REPO_NAME="$(basename "$REPO_ROOT")"
+PARENT_DIR="$(dirname "$REPO_ROOT")"
+WT_PATH="$PARENT_DIR/${REPO_ROOT##*/}-$SLUG"
+BRANCH="agent/$SLUG"
+
+if [ "$MODE" = "create" ]; then
+  if [ -e "$WT_PATH" ]; then
+    echo "agent-worktree: path already exists: $WT_PATH" >&2
+    exit 1
+  fi
+  git -C "$REPO_ROOT" worktree add -b "$BRANCH" "$WT_PATH" HEAD >/dev/null
+  echo "$WT_PATH"
+  exit 0
+fi
+
+# --done mode: show diff stat and remove only if completely clean.
+if [ ! -d "$WT_PATH" ]; then
+  echo "agent-worktree: worktree not found: $WT_PATH" >&2
+  exit 1
+fi
+
+echo "repo=$REPO_NAME worktree=$WT_PATH branch=$BRANCH"
+echo "--- diff stat vs HEAD ---"
+git -C "$WT_PATH" diff --stat HEAD || true
+echo "--- commits ahead of repo HEAD ---"
+git -C "$REPO_ROOT" log --oneline "HEAD..$BRANCH" 2>/dev/null || true
+
+DIRTY="$(git -C "$WT_PATH" status --porcelain)"
+if [ -n "$DIRTY" ]; then
+  echo "refusing to remove dirty worktree:" >&2
+  printf '%s\n' "$DIRTY" >&2
+  exit 1
+fi
+
+git -C "$REPO_ROOT" worktree remove "$WT_PATH"
+echo "removed: $WT_PATH (branch $BRANCH kept)"
