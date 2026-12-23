@@ -110,6 +110,8 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr-app/keys.json";
   home.file.".config/herdr-app/themes/rose-pine-moon-selection.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr-app/themes/rose-pine-moon-selection.json";
+  home.file.".config/herdr-app/mods/ai-usage".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr-app/mods/ai-usage";
   home.file.".claude/settings.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
   home.file.".local/bin/ai-usage".source =
@@ -154,6 +156,30 @@ in
       for tool in mlx-whisper trafilatura; do
         "$uv" tool list | grep -q "^$tool " || run "$uv" tool install "$tool"
       done
+    fi
+  '';
+
+  # herdr-core (hc): required backend for Herdr.app. Installed via official
+  # script into ~/.local/bin/hc if missing; `hc update` owns upgrades.
+  home.activation.herdrCore = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [ ! -x "$HOME/.local/bin/hc" ]; then
+      run sh -c 'curl -fsSL https://releases.herdr.dev/core/install.sh | sh'
+    fi
+  '';
+
+  # Pi pinned profile extension manifests (no auth.json).
+  home.file.".pi/profiles/vibe/agent/settings.json".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/vibe/agent/settings.json";
+  home.file.".pi/profiles/ios/agent/settings.json".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/ios/agent/settings.json";
+
+  home.activation.piExtensions = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    pi="$HOME/.local/bin/pi"
+    if [ -x "$pi" ]; then
+      PI_CODING_AGENT_DIR="$HOME/.pi/profiles/vibe/agent" "$pi" list 2>/dev/null | grep -q "pi-subagents@0.91.0" || \
+        run env PI_CODING_AGENT_DIR="$HOME/.pi/profiles/vibe/agent" "$pi" install npm:pi-subagents@0.91.0
+      PI_CODING_AGENT_DIR="$HOME/.pi/profiles/ios/agent" "$pi" list 2>/dev/null | grep -q "simvyn@2.7.4" || \
+        run env PI_CODING_AGENT_DIR="$HOME/.pi/profiles/ios/agent" "$pi" install npm:simvyn@2.7.4
     fi
   '';
 

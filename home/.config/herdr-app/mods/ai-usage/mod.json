@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "AI Usage",
+  "palette": [
+    { "label": "AI Usage", "command": "mod.open:ai-usage" }
+  ]
+}
