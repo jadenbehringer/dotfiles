@@ -1,8 +1,9 @@
 {
   "model": "opus",
-  "effortLevel": "low",
+  "effortLevel": "medium",
   "env": {
-    "CLAUDE_CODE_SUBAGENT_MODEL": "opus"
+    "CLAUDE_CODE_SUBAGENT_MODEL": "opus",
+    "CLAUDE_CODE_SUBAGENT_EFFORT": "medium"
   },
   "hooks": {
     "SessionStart": [
@@ -27,7 +28,7 @@
       "autoCompactWindow": "auto"
     },
     "claude-opus-5-6": {
-      "effortLevel": "low"
+      "effortLevel": "high"
     }
   },
   "skipDangerousModePermissionPrompt": true,

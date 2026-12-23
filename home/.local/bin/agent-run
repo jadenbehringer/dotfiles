@@ -57,7 +57,7 @@ case "$LANE" in
     CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/robotics/agent" --model opencode-go/deepseek-v4.1-flash --thinking low --no-session --print "$TASK")
     ;;
   claude)
-    CMD=("$CLAUDE_BIN" --model opus --effort low --print "$TASK")
+    CMD=("$CLAUDE_BIN" --model opus --effort medium --print "$TASK")
     ;;
   hermes)
     CMD=("$HERMES_BIN" --in "$CWD" chat -q "$TASK")

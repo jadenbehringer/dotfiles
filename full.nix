@@ -52,6 +52,7 @@ in
   homebrew.casks = [
     "obsidian"
     "claude"              # Claude desktop app (claude-code is the CLI, in the base)
+    "claude-duet"         # Claude Duet; needs macOS 26+ on Apple silicon
     "notion"
     "antigravity"         # Antigravity 2 (agent app)
     "antigravity-ide"     # Antigravity IDE (editor); a separate product
