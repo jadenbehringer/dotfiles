@@ -3,14 +3,17 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 ln -sfn "$DIR" ~/.dotfiles
 
-# Configs are named after the macOS user (see forUser in flake.nix).
-# ./rebuild.sh        -> light profile (#<user>)
-# ./rebuild.sh full   -> full profile  (#<user>-full)
+# Configs are named after the macOS user (see forUser in flake.nix), or passed
+# explicitly by host profile name.
+# ./rebuild.sh            -> light profile (#<user>)
+# ./rebuild.sh full       -> full profile  (#<user>-full)
+# ./rebuild.sh <profile>  -> explicit profile (#<profile>, e.g. mini)
 USER_NAME="$(whoami)"
 case "${1:-light}" in
   light) HOST="$USER_NAME" ;;
   full)  HOST="$USER_NAME-full" ;;
-  *) echo "usage: $0 [light|full]" >&2; exit 1 ;;
+  -h|--help) echo "usage: $0 [light|full|<profile>]" >&2; exit 0 ;;
+  *)     HOST="$1" ;;
 esac
 
 # Homebrew .pkg casks (e.g. Office, MacTeX) call sudo mid-run, and every brew

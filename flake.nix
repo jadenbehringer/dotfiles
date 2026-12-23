@@ -40,6 +40,10 @@
         ${user} = mkMac user [ ];
         "${user}-full" = mkMac user [ ./full.nix ];
       };
+
+      # Host-named Mac mini profile helper. Missing value: mini macOS username.
+      # Once confirmed, add `// { mini = mkMini "<mini-username>"; }` below.
+      mkMini = user: mkMac user [ ./mini.nix ];
     in
     {
       darwinConfigurations =
