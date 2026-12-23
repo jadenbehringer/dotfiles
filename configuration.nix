@@ -61,6 +61,12 @@
       echo "Xcode Command Line Tools missing; opening the installer..."
       xcode-select --install || true
     fi
+
+    # Upgrade Claude Code on every rebuild. Homebrew doesn't upgrade during
+    # activation, and --greedy covers casks that self-update. Only this cask.
+    if [ -x /opt/homebrew/bin/brew ]; then
+      sudo -H -u ${user} /opt/homebrew/bin/brew upgrade --cask --greedy claude-code@latest || true
+    fi
   '';
 
   # Homebrew won't load formulae from third-party taps until they're trusted,
@@ -90,6 +96,7 @@
       "can1357/tap"    # omp
       "supabase/tap"
       "heroku/brew"
+      "cameroncooke/axe"
     ];
     brews = [
       "herdr"
@@ -99,6 +106,8 @@
       "pnpm"
       "yarn"
       "uv"   # Python versions, venvs, and tools
+      "ruff" # Python linter/formatter
+      "shellcheck"
       "tmux"
       "tree"
       "watchman"
@@ -115,14 +124,17 @@
       "cgdb"     # terminal debugger
       "graphviz"
       "imagemagick"
-      "vips"     # fast image conversion (VFS website assets)
+      "vips"     # image processing library
+      "ffmpeg"
+      "e2fsprogs" # ext2/3/4 tools (Raspberry Pi SD cards)
       "xcodegen"
+      "cameroncooke/axe/axe"  # iOS Simulator automation
     ];
     casks = [
       "gcloud-cli"
       "temurin@25"       # Java 25 JDK
       "wezterm@nightly"  # conflicts with "wezterm"; keep only one
-      "claude-code"
+      "claude-code@latest"  # latest channel (plain "claude-code" lags on stable)
       "herdr-app"        # Herdr desktop app (runs alongside herdr TUI)
       "font-hack-nerd-font"
       "google-chrome"

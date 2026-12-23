@@ -8,13 +8,33 @@ ln -sfn "$DIR" ~/.dotfiles
 # ./rebuild.sh            -> light profile (#<user>)
 # ./rebuild.sh full       -> full profile  (#<user>-full)
 # ./rebuild.sh <profile>  -> explicit profile (#<profile>, e.g. mini)
+# ./rebuild.sh --no-zap   -> keep Homebrew packages not listed in config
+MODE=light
+EXPLICIT=""
+NO_ZAP=0
+for arg in "$@"; do
+  case "$arg" in
+    light|full) MODE="$arg" ;;
+    --no-zap) NO_ZAP=1 ;;
+    -h|--help)
+      echo "usage: $0 [light|full|<profile>] [--no-zap]" >&2
+      exit 0 ;;
+    *) EXPLICIT="$arg" ;;
+  esac
+done
+
 USER_NAME="$(whoami)"
-case "${1:-light}" in
-  light) HOST="$USER_NAME" ;;
-  full)  HOST="$USER_NAME-full" ;;
-  -h|--help) echo "usage: $0 [light|full|<profile>]" >&2; exit 0 ;;
-  *)     HOST="$1" ;;
-esac
+if [ -n "$EXPLICIT" ]; then
+  HOST="$EXPLICIT"
+else
+  case "$MODE" in
+    light) HOST="$USER_NAME" ;;
+    full)  HOST="$USER_NAME-full" ;;
+  esac
+fi
+if (( NO_ZAP )); then
+  HOST="$HOST-nozap"
+fi
 
 # Homebrew .pkg casks (e.g. Office, MacTeX) call sudo mid-run, and every brew
 # command clears the cached sudo login, so expect Touch ID prompts during the

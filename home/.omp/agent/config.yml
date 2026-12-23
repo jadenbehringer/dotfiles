@@ -1,14 +1,14 @@
 modelRoles:
-  default: opencode-go/deepseek-v4.1-flash:high
   smol: opencode-go/deepseek-v4.1-flash:high
   slow: opencode-go/deepseek-v4.1-flash:high
   plan: opencode-go/deepseek-v4.1-flash:high
+  default: opencode-go/deepseek-v4.1-flash
 symbolPreset: unicode
 composer:
   shape: claude
 theme:
   dark: titanium
-setupVersion: 2
+setupVersion: 3
 retry:
   fallbackChains:
     default:
@@ -24,6 +24,18 @@ task:
     task: opencode-go/deepseek-v4.1-flash:high
     security-reviewer: opencode-go/deepseek-v4.1-flash:high
 display:
-  showTokenUsage: true
+  usage:
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
+      - request.stamp
+      - request.input
+      - request.output
+      - request.cache
+      - request.ttft
+      - request.rate
 statusLine:
   preset: minimal
+update:
+  auto: true

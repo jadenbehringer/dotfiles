@@ -56,17 +56,21 @@ in
     "antigravity"         # Antigravity 2 (agent app)
     "antigravity-ide"     # Antigravity IDE (editor); a separate product
     "visual-studio-code"
-    "grok-build-app"      # Cursor (the "cursor" cask was renamed to this)
+    "grok-build-app"      # Cursor; Homebrew renamed the "cursor" cask to this
     "microsoft-excel"
     "microsoft-word"
     "microsoft-powerpoint"
     "canva"
-    "orcaslicer@nightly"  # nightly for Bambu A2L support (not in 2.4.x stable)
+    "orcaslicer@nightly"  # nightly for Bambu A2L support
+    "bambu-studio"
+    "openscad@snapshot"
+    "raspberry-pi-imager"
     "arduino-ide"
     "openscad@snapshot"   # dev snapshot: stable 2021 release lacks Manifold/modern features
     "figma"
     "telegram"            # native macOS client (not "telegram-desktop")
     "discord"
+    "slack"
     "zoom"
     "microsoft-teams"
     "onedrive"
@@ -74,6 +78,12 @@ in
     "granola"
     "wispr-flow"
     "iina"                # video player (mpv-based)
+    "vlc"
+    "zen"                 # Zen Browser
+    "chatgpt"
+    "google-gemini"       # not "gemini", an unrelated duplicate-file finder
+    "github"              # GitHub Desktop
+    "scenebuilder"        # JavaFX layout editor
     "mactex"              # full TeX Live + TeXShop etc.; puts binaries in /Library/TeX/texbin
   ];
 
@@ -81,6 +91,8 @@ in
   # - Xcode: Mac App Store (same masApps issue as Notability)
   # - MATLAB: MathWorks installer (TAMU license)
   # - Muse from Meta: https://ai.meta.com/muse/download/ (Mac App Store listing is iPhone/iPad only)
+  # - Adobe Creative Cloud / Acrobat, DaVinci Resolve, LockDown Browser, UnlayeredSlicer: vendor installers
+  # - Easy Learn, NearbiJSX, WhatsApp, Prime Video, Developer, TestFlight, Transporter: Mac App Store
   # - Notability: Mac App Store (masApps fails during darwin-rebuild, nix-darwin#1694)
   # - Easy Learn, TestFlight: Mac App Store (same masApps issue)
 

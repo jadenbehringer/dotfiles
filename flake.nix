@@ -21,6 +21,7 @@
         specialArgs = { inherit user; };
         modules = [
           ./configuration.nix
+          ./auto-update.nix
           nix-homebrew.darwinModules.nix-homebrew
           home-manager.darwinModules.home-manager
           {
@@ -34,11 +35,18 @@
         ] ++ extraModules;
       };
 
+      # Keep Homebrew packages that aren't listed in configuration.nix.
+      noZap = { lib, ... }: {
+        homebrew.onActivation.cleanup = lib.mkForce "none";
+      };
+
       # Each Mac's configs are named after its macOS username, so rebuild.sh
       # can pick the right one with `whoami`.
       forUser = user: {
         ${user} = mkMac user [ ];
         "${user}-full" = mkMac user [ ./full.nix ];
+        "${user}-nozap" = mkMac user [ noZap ];
+        "${user}-full-nozap" = mkMac user [ ./full.nix noZap ];
       };
 
       # Host-named Mac mini profile helper. Missing value: mini macOS username.

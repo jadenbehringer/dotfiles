@@ -13,6 +13,8 @@
 - Apply that same high standard to engineering excellence: lint, test failures, and test flakiness.
   If you see one, even if it is not caused by what you are working on right now, still get it fixed.
 - Before using "dynamic workflows", "ultra code" or any harness feature that immediately spawns a large swarm of subagents, always explain the tradeoffs and ask the user for explicit approval.
+- If a project has a VISION.md, read it before planning, adding features, or changing scope.
+  If a request conflicts with it, say so and ask before continuing. Never change it without my approval.
 
 ## Maintaining this file
 
