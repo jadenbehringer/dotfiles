@@ -1,0 +1,9 @@
+{
+  "theme": "rose-pine-moon-selection",
+  "appearance": "dark",
+  "font": "Hack Nerd Font",
+  "font_size": 15,
+  "terminal_opacity": 0.8,
+  "option_as_alt": "auto",
+  "updates": "off"
+}
