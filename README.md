@@ -78,6 +78,40 @@ To rebuild a host-named profile explicitly:
 ./rebuild.sh <profile> [--no-zap]
 ```
 
+## Mac mini Bootstrap (Lightweight Headless, `angelias-mac-mini`)
+
+The mini uses `mini.nix` (core CLI, `herdr`, `herdr-core`, Pi, Claude Code, `tailscale-app`, `ollama`, always-on power policy, SSH enabled; no Office/CAD/browsers/heavy GUI apps). See `docs/MINI-MODELS.md` for the 16GB always-on small-model roster.
+
+Once on the mini:
+
+1. **Check username and enable SSH access:**
+   ```bash
+   whoami; hostname; sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize
+   tailscale set --ssh   # approve ACL if prompted
+   # Or add the Studio/phone public keys to ~/.ssh/authorized_keys
+   ```
+2. **Enable `mini` and `mini-nozap` in `flake.nix` on your dev Mac** (replace `<mini-username>` with `whoami`), commit, and push.
+3. **Install Xcode CLT + Determinate Nix, clone dotfiles, and rebuild (safe pass first):**
+   ```bash
+   xcode-select --install
+   curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
+   mkdir -p ~/projects
+   git clone git@github.com:jadenbehringer/dotfiles.git ~/projects/dotfiles
+   cd ~/projects/dotfiles
+   ./rebuild.sh mini --no-zap   # then ./rebuild.sh mini once confirmed
+   ```
+4. **Manual macOS Settings checks:**
+   - Screen Sharing: System Settings -> General -> Sharing -> Screen Sharing (only over Tailscale if needed).
+   - FileVault: keep enabled; use `fdesetup authrestart` for planned reboots if unattended restart is needed.
+   - Start Ollama (`brew services start ollama`) and pull only the models needed from `docs/MINI-MODELS.md`.
+5. **Post-rebuild checks:**
+   ```bash
+   pmset -g | grep -E 'sleep|autorestart|womp'
+   ollama --version && ollama list
+   claude --version && pi --version && hc --version
+   herdr --version && tailscale status
+   ```
+
 ## Notes
 
 - Never commit API keys, tokens, `auth.json`, or `*.env` files.
