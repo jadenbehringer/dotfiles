@@ -112,6 +112,10 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr-app/themes/rose-pine-moon-selection.json";
   home.file.".claude/settings.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
+  home.file.".local/bin/ai-usage".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/ai-usage";
+  home.file.".local/bin/claude-statusline".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/claude-statusline";
 
   # omp: only the config files; ~/.omp also holds dbs, sessions, and auth.
   home.file.".omp/agent/config.yml".source =

@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Usage broker v1 for Claude Pro, Antigravity (Gemini), and OpenCode Go.
+
+Returns cached JSON summarizing remaining quota and reset times without
+polling aggressively or exposing secrets.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+DEFAULT_TTL_SECONDS = 180
+OPENCODE_GO_USAGE_URL = "https://opencode.ai/zen/go/v1/usage"
+
+
+def now_utc() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def iso_utc(value: dt.datetime) -> str:
+    return value.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def parse_iso_or_epoch(value: Any) -> dt.datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        ts = float(value)
+        if ts > 1e12:
+            ts /= 1000.0
+        return dt.datetime.fromtimestamp(ts, tz=dt.timezone.utc)
+    if isinstance(value, str):
+        s = value.strip()
+        if not s:
+            return None
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        try:
+            parsed = dt.datetime.fromisoformat(s)
+        except ValueError:
+            return None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return parsed.astimezone(dt.timezone.utc)
+    return None
+
+
+def resets_in_seconds(reset_dt: dt.datetime | None, ref: dt.datetime) -> int | None:
+    if reset_dt is None:
+        return None
+    return max(0, int((reset_dt - ref).total_seconds()))
+
+
+def read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        with path.open("r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, indent=2)
+            fh.write("\n")
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, path)
+    finally:
+        if os.path.exists(tmp_name):
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
+def cache_is_fresh(entry: dict[str, Any] | None, ttl_seconds: int, ref: dt.datetime) -> bool:
+    if not entry:
+        return False
+    fetched = parse_iso_or_epoch(entry.get("fetched_at"))
+    if fetched is None:
+        return False
+    return (ref - fetched).total_seconds() < ttl_seconds
+
+
+def collect_claude(cache_path: Path, stale_after_seconds: int, ref: dt.datetime) -> dict[str, Any]:
+    raw = read_json(cache_path)
+    if not raw:
+        return {
+            "available": False,
+            "source": str(cache_path),
+            "reason": "claude statusline rate_limits cache not found",
+        }
+
+    updated_dt = parse_iso_or_epoch(raw.get("updated_at"))
+    age_seconds = max(0, int((ref - updated_dt).total_seconds())) if updated_dt else None
+    windows: dict[str, Any] = {}
+
+    for key in ("five_hour", "seven_day"):
+        win = raw.get(key)
+        if not isinstance(win, dict):
+            continue
+        used = win.get("used_percentage")
+        reset_dt = parse_iso_or_epoch(win.get("resets_at"))
+        windows[key] = {
+            "used_percent": round(float(used), 2) if isinstance(used, (int, float)) else None,
+            "remaining_percent": round(max(0.0, 100.0 - float(used)), 2) if isinstance(used, (int, float)) else None,
+            "resets_at": iso_utc(reset_dt) if reset_dt else None,
+            "resets_in_seconds": resets_in_seconds(reset_dt, ref),
+        }
+
+    if not windows:
+        return {
+            "available": False,
+            "source": str(cache_path),
+            "updated_at": iso_utc(updated_dt) if updated_dt else None,
+            "reason": "cache exists but contains no five_hour or seven_day windows",
+        }
+
+    return {
+        "available": True,
+        "source": str(cache_path),
+        "updated_at": iso_utc(updated_dt) if updated_dt else None,
+        "age_seconds": age_seconds,
+        "stale": (age_seconds > stale_after_seconds) if age_seconds is not None else True,
+        **windows,
+    }
+
+
+def find_agy_bin() -> str | None:
+    override = os.environ.get("AGY_BIN")
+    if override and os.path.isfile(override) and os.access(override, os.X_OK):
+        return override
+    candidate = Path.home() / ".gemini" / "bin" / "agy"
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return str(candidate)
+    return "agy"
+
+
+def collect_antigravity(cache_file: Path, ttl_seconds: int, force: bool, ref: dt.datetime) -> dict[str, Any]:
+    if not force:
+        cached = read_json(cache_file)
+        if cache_is_fresh(cached, ttl_seconds, ref) and isinstance(cached.get("result"), dict):
+            result = dict(cached["result"])
+            result["cached"] = True
+            return result
+
+    agy_bin = find_agy_bin()
+    try:
+        proc = subprocess.run(
+            [agy_bin, "usage", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+    except FileNotFoundError:
+        return {"available": False, "source": str(agy_bin), "reason": "agy binary not found", "cached": False}
+    except subprocess.TimeoutExpired:
+        return {"available": False, "source": str(agy_bin), "reason": "agy usage --json timed out", "cached": False}
+
+    if proc.returncode != 0:
+        msg = (proc.stderr or proc.stdout).strip()[:200]
+        return {
+            "available": False,
+            "source": str(agy_bin),
+            "reason": f"agy exited {proc.returncode}: {msg}",
+            "cached": False,
+        }
+
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        return {
+            "available": False,
+            "source": str(agy_bin),
+            "reason": f"invalid JSON from agy usage --json: {exc}",
+            "cached": False,
+        }
+
+    buckets_out: dict[str, Any] = {}
+    groups = payload.get("command", {}).get("data", {}).get("groups", [])
+    if isinstance(groups, list):
+        for group in groups:
+            if not isinstance(group, dict):
+                continue
+            for bucket in group.get("buckets", []):
+                if not isinstance(bucket, dict):
+                    continue
+                bid = str(bucket.get("id", ""))
+                window = str(bucket.get("window", ""))
+                rem_frac = bucket.get("remaining_fraction")
+                rem_pct = round(float(rem_frac) * 100.0, 2) if isinstance(rem_frac, (int, float)) else None
+                used_pct = round(max(0.0, 100.0 - rem_pct), 2) if rem_pct is not None else None
+                reset_dt = parse_iso_or_epoch(bucket.get("reset_time"))
+                entry = {
+                    "id": bid,
+                    "remaining_percent": rem_pct,
+                    "used_percent": used_pct,
+                    "resets_at": iso_utc(reset_dt) if reset_dt else None,
+                    "resets_in_seconds": resets_in_seconds(reset_dt, ref),
+                }
+                if bid == "gemini-5h" or window == "5h":
+                    buckets_out["five_hour"] = entry
+                elif bid == "gemini-weekly" or window == "weekly":
+                    buckets_out["weekly"] = entry
+
+    result = {
+        "available": bool(buckets_out),
+        "source": f"{agy_bin} usage --json",
+        "fetched_at": iso_utc(ref),
+        "cached": False,
+        **buckets_out,
+    }
+    if not buckets_out:
+        result["reason"] = "no gemini quota buckets found in agy output"
+    write_json_atomic(cache_file, {"fetched_at": iso_utc(ref), "result": result})
+    return result
+
+
+def parse_opencode_summary(summary: str) -> dict[str, Any]:
+    parsed: dict[str, Any] = {}
+    patterns = {
+        "rolling_5h": r"Rolling\s+([0-9.]+)%(?:\s*\(([^)]+)\))?",
+        "weekly": r"Weekly\s+([0-9.]+)%(?:\s*\(([^)]+)\))?",
+        "monthly": r"Monthly\s+([0-9.]+)%(?:\s*\(([^)]+)\))?",
+    }
+    for key, pat in patterns.items():
+        m = re.search(pat, summary, re.IGNORECASE)
+        if m:
+            used = float(m.group(1))
+            parsed[key] = {
+                "used_percent": round(used, 2),
+                "remaining_percent": round(max(0.0, 100.0 - used), 2),
+                "window_hint": m.group(2) or None,
+            }
+    return parsed
+
+
+def collect_opencode_go(cache_file: Path, ttl_seconds: int, force: bool, ref: dt.datetime) -> dict[str, Any]:
+    api_key = os.environ.get("OPENCODE_GO_API_KEY") or os.environ.get("OPENCODE_API_KEY")
+    if not api_key:
+        return {
+            "available": False,
+            "source": OPENCODE_GO_USAGE_URL,
+            "reason": "OPENCODE_GO_API_KEY not set in environment",
+            "cached": False,
+        }
+
+    if not force:
+        cached = read_json(cache_file)
+        if cache_is_fresh(cached, ttl_seconds, ref) and isinstance(cached.get("result"), dict):
+            result = dict(cached["result"])
+            result["cached"] = True
+            return result
+
+    req = urllib.request.Request(
+        OPENCODE_GO_USAGE_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Accept": "application/json",
+            "User-Agent": "ai-usage-broker/1.0",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        return {
+            "available": False,
+            "source": OPENCODE_GO_USAGE_URL,
+            "reason": f"HTTP {exc.code}",
+            "cached": False,
+        }
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        return {
+            "available": False,
+            "source": OPENCODE_GO_USAGE_URL,
+            "reason": f"request failed: {exc}",
+            "cached": False,
+        }
+
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError:
+        return {
+            "available": False,
+            "source": OPENCODE_GO_USAGE_URL,
+            "reason": "invalid JSON response from opencode.ai",
+            "cached": False,
+        }
+
+    if not isinstance(payload, dict) or not payload.get("success", False):
+        return {
+            "available": False,
+            "source": OPENCODE_GO_USAGE_URL,
+            "reason": str(payload.get("reason", "unknown error")) if isinstance(payload, dict) else "unexpected payload",
+            "cached": False,
+        }
+
+    summary = str(payload.get("data", ""))
+    result: dict[str, Any] = {
+        "available": True,
+        "source": OPENCODE_GO_USAGE_URL,
+        "fetched_at": iso_utc(ref),
+        "cached": False,
+        "raw_summary": summary,
+        **parse_opencode_summary(summary),
+    }
+    write_json_atomic(cache_file, {"fetched_at": iso_utc(ref), "result": result})
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Return cached subscription quota JSON.")
+    parser.add_argument("--max-age", type=int, default=DEFAULT_TTL_SECONDS, help="Cache TTL in seconds (default: 180)")
+    parser.add_argument("--refresh", action="store_true", help="Bypass cache for live endpoints")
+    parser.add_argument("--compact", action="store_true", help="Emit single-line JSON")
+    args = parser.parse_args()
+
+    ref = now_utc()
+    cache_dir = Path(os.environ.get("AI_USAGE_CACHE_DIR", str(Path.home() / ".cache" / "ai-usage")))
+    claude_cache = Path(os.environ.get("CLAUDE_RATE_LIMITS_CACHE", str(cache_dir / "claude-rate-limits.json")))
+
+    output = {
+        "schema_version": 1,
+        "generated_at": iso_utc(ref),
+        "cache_ttl_seconds": args.max_age,
+        "lanes": {
+            "claude": collect_claude(claude_cache, max(args.max_age * 5, 900), ref),
+            "antigravity": collect_antigravity(cache_dir / "antigravity.json", args.max_age, args.refresh, ref),
+            "opencode_go": collect_opencode_go(cache_dir / "opencode-go.json", args.max_age, args.refresh, ref),
+        },
+    }
+
+    if args.compact:
+        json.dump(output, sys.stdout, separators=(",", ":"))
+    else:
+        json.dump(output, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

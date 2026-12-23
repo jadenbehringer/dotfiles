@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Claude Code statusLine script:
+# 1. Caches rate_limits (five_hour / seven_day) atomically when present.
+# 2. Preserves the existing statusLine text output.
+
+input="$(cat)"
+cache_file="${CLAUDE_RATE_LIMITS_CACHE:-$HOME/.cache/ai-usage/claude-rate-limits.json}"
+
+if printf '%s' "$input" | jq -e '(.rate_limits.five_hour != null) or (.rate_limits.seven_day != null)' >/dev/null 2>&1; then
+  cache_dir="$(dirname "$cache_file")"
+  mkdir -p "$cache_dir"
+  tmp="$(mktemp "$cache_dir/.claude-rate-limits.XXXXXX")"
+  now_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  printf '%s' "$input" | jq --arg now "$now_iso" '{
+    updated_at: $now,
+    five_hour: .rate_limits.five_hour,
+    seven_day: .rate_limits.seven_day
+  }' > "$tmp"
+  chmod 600 "$tmp"
+  mv -f "$tmp" "$cache_file"
+fi
+
+model="$(printf '%s' "$input" | jq -r '.model.display_name // empty')"
+used="$(printf '%s' "$input" | jq -r '.context_window.used_percentage // empty')"
+if [ -n "$used" ]; then
+  printf "%s | ctx: %.0f%% used" "$model" "$used"
+else
+  printf "%s" "$model"
+fi
