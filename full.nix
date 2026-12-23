@@ -56,13 +56,14 @@ in
     "antigravity"         # Antigravity 2 (agent app)
     "antigravity-ide"     # Antigravity IDE (editor); a separate product
     "visual-studio-code"
-    "cursor"
+    "grok-build-app"      # Cursor (the "cursor" cask was renamed to this)
     "microsoft-excel"
     "microsoft-word"
     "microsoft-powerpoint"
     "canva"
     "orcaslicer@nightly"  # nightly for Bambu A2L support (not in 2.4.x stable)
     "arduino-ide"
+    "openscad@snapshot"   # dev snapshot: stable 2021 release lacks Manifold/modern features
     "figma"
     "telegram"            # native macOS client (not "telegram-desktop")
     "discord"
@@ -81,6 +82,7 @@ in
   # - MATLAB: MathWorks installer (TAMU license)
   # - Muse from Meta: https://ai.meta.com/muse/download/ (Mac App Store listing is iPhone/iPad only)
   # - Notability: Mac App Store (masApps fails during darwin-rebuild, nix-darwin#1694)
+  # - Easy Learn, TestFlight: Mac App Store (same masApps issue)
 
   # VS Code: edit-in-place user files (like ~/.config in home.nix), plus extensions.
   home-manager.users.${user} = { config, lib, ... }:

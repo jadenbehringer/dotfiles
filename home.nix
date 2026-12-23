@@ -61,7 +61,7 @@ in
       push = "git push";
       pull = "git pull";
       m = "git switch main";
-      cc = "claude --dangerously-skip-permissions";
+      cc = "claude --dangerously-skip-permissions --remote-control";
       walk = "sudo pmset -b disablesleep 1";    # stay awake on battery (lid closed)
       arrive = "sudo pmset -b disablesleep 0";  # undo walk
       work = "caffeinate -is tmux new -A -s work";
@@ -129,6 +129,17 @@ in
       run install -m 755 "$tmp/hooks/herdr-agent-state.sh" "$HOME/.claude/hooks/herdr-agent-state.sh"
       rm -rf "$tmp"
       run "$herdr" integration install omp
+    fi
+  '';
+
+  # Python CLI tools installed with uv (~/.local/bin). Installed on rebuild if
+  # missing; uv owns upgrades (`uv tool upgrade --all`).
+  home.activation.uvTools = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    uv=/opt/homebrew/bin/uv
+    if [ -x "$uv" ]; then
+      for tool in mlx-whisper; do
+        "$uv" tool list | grep -q "^$tool " || run "$uv" tool install "$tool"
+      done
     fi
   '';
 

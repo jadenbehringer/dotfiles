@@ -115,6 +115,7 @@
       "cgdb"     # terminal debugger
       "graphviz"
       "imagemagick"
+      "vips"     # fast image conversion (VFS website assets)
       "xcodegen"
     ];
     casks = [
