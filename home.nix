@@ -34,6 +34,10 @@ in
 
       export PATH="$PATH:$HOME/.local/bin:$HOME/.gemini/bin"
 
+      if [ -f "$HOME/.config/ai-setup/opencode-go.env" ]; then
+        . "$HOME/.config/ai-setup/opencode-go.env"
+      fi
+
       # SSH (e.g. Termius) doesn't forward COLORTERM, so TUIs like herdr fall
       # back to 256 colors; Termius renders 24-bit color, so advertise it.
       if [[ -n $SSH_CONNECTION && -z $COLORTERM ]]; then
