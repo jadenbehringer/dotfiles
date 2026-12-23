@@ -151,7 +151,7 @@ in
   home.activation.uvTools = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     uv=/opt/homebrew/bin/uv
     if [ -x "$uv" ]; then
-      for tool in mlx-whisper; do
+      for tool in mlx-whisper trafilatura; do
         "$uv" tool list | grep -q "^$tool " || run "$uv" tool install "$tool"
       done
     fi
