@@ -178,9 +178,29 @@ in
 
   # herdr-core (hc): required backend for Herdr.app. Installed via official
   # script into ~/.local/bin/hc if missing; `hc update` owns upgrades.
+  # Activation runs with a Nix-only PATH, so add the system dirs for curl and
+  # whatever the install script calls. A failure warns instead of passing silently.
   home.activation.herdrCore = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     if [ ! -x "$HOME/.local/bin/hc" ]; then
-      run sh -c 'curl -fsSL https://releases.herdr.dev/core/install.sh | sh'
+      run env PATH="$PATH:/usr/bin:/bin:/usr/sbin:/sbin" \
+        bash -o pipefail -c 'curl -fsSL https://releases.herdr.dev/core/install.sh | sh' \
+        || echo "warning: herdr-core (hc) install failed; rerun ./rebuild.sh" >&2
+    fi
+  '';
+
+  # Pi itself, into ~/.local/bin if missing (`pi update` owns upgrades). Installs
+  # Node through fnm first on a Mac that has none yet.
+  home.activation.piInstall = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    fnm=/opt/homebrew/bin/fnm
+    if [ ! -x "$HOME/.local/bin/pi" ] && [ -x "$fnm" ]; then
+      (
+        export PATH="$PATH:/usr/bin:/bin"
+        if ! "$fnm" exec --using=default node --version >/dev/null 2>&1; then
+          run "$fnm" install --lts && run "$fnm" default lts-latest
+        fi
+        run "$fnm" exec --using=default npm install -g --prefix "$HOME/.local" \
+          --ignore-scripts @earendil-works/pi-coding-agent
+      ) || echo "warning: pi install failed; rerun ./rebuild.sh" >&2
     fi
   '';
 
@@ -189,8 +209,10 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/vibe/agent/settings.json";
   home.file.".pi/profiles/ios/agent/settings.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/ios/agent/settings.json";
+  home.file.".pi/profiles/robotics/agent/settings.json".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/robotics/agent/settings.json";
 
-  home.activation.piExtensions = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+  home.activation.piExtensions = lib.hm.dag.entryAfter [ "writeBoundary" "piInstall" ] ''
     pi="$HOME/.local/bin/pi"
     if [ -x "$pi" ]; then
       export PATH="/opt/homebrew/bin:$HOME/.local/share/fnm/aliases/default/bin:$PATH"

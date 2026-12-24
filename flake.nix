@@ -49,18 +49,18 @@
         "${user}-full-nozap" = mkMac user [ ./full.nix noZap ];
       };
 
-      # Host-named Mac mini profile helpers. Missing value: mini macOS username.
-      # Once confirmed, add below:
-      #   // {
-      #     mini = mkMini "<mini-username>";
-      #     mini-nozap = mkMiniNoZap "<mini-username>";
-      #   }
+      # Host-named Mac mini profiles (./rebuild.sh mini), listed below because the
+      # mini's macOS username is the same as the laptop's.
       mkMini = user: mkMac user [ ./mini.nix ];
       mkMiniNoZap = user: mkMac user [ ./mini.nix noZap ];
     in
     {
       darwinConfigurations =
         forUser "jaden"             # desktop
-        // forUser "jadenbehringer"; # laptop
+        // forUser "jadenbehringer" # laptop
+        // {
+          mini = mkMini "jadenbehringer";
+          mini-nozap = mkMiniNoZap "jadenbehringer";
+        };
     };
 }

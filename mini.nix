@@ -2,9 +2,7 @@
 
 {
   # Lightweight headless host profile for the Mac mini (angelias-mac-mini, 16GB M4).
-  # Activate in flake.nix once Jaden confirms the mini's macOS username:
-  #   mini = mkMini "<mini-macos-username>";
-  #   mini-nozap = mkMiniNoZap "<mini-macos-username>";
+  # Apply with `./rebuild.sh mini` (flake.nix: mini, mini-nozap).
   #
   # Uses lib.mkForce on homebrew.* to drop desktop/dev bloat from configuration.nix
   # while keeping the shared Nix/home-manager base (ripgrep, fd, fzf, jq, nvim,
