@@ -186,6 +186,8 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/vibe/agent/settings.json";
   home.file.".pi/profiles/ios/agent/settings.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/ios/agent/settings.json";
+  home.file.".pi/profiles/robotics/agent/settings.json".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/robotics/agent/settings.json";
 
   home.activation.piExtensions = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     pi="$HOME/.local/bin/pi"

@@ -4,9 +4,9 @@ Copy the matching template into a repository as `.pi/settings.json` to pin model
 
 ## Templates
 
-- `vibe.settings.json`: lean bulk coding/delegation (`pi-subagents@0.91.0`, `opencode-go/deepseek-v4.1-flash`, thinking `low`).
-- `ios.settings.json`: iOS / Expo simulator work (`simvyn@2.7.4`, `opencode-go/deepseek-v4.1-flash`, thinking `low`).
-- `robotics.settings.json`: robotics / C++ / Python repos (no LSP/DAP package pinned yet; audit before adding, `opencode-go/deepseek-v4.1-flash`, thinking `low`).
+- `vibe.settings.json`: lean bulk coding/delegation (`pi-subagents@0.91.0`, `opencode-go/deepseek-v4.1-flash`, thinking `high`).
+- `ios.settings.json`: iOS / Expo simulator work (`simvyn@2.7.4`, `opencode-go/deepseek-v4.1-flash`, thinking `high`).
+- `robotics.settings.json`: robotics / C++ / Python repos (no LSP/DAP package pinned yet; audit before adding, `opencode-go/deepseek-v4.1-flash`, thinking `high`).
 
 ## Usage
 

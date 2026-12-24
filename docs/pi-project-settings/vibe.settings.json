@@ -1,7 +1,13 @@
 {
   "defaultProvider": "opencode-go",
   "defaultModel": "deepseek-v4.1-flash",
-  "defaultThinkingLevel": "low",
+  "defaultThinkingLevel": "high",
+  "subagents": {
+    "agentOverrides": {
+      "scout": { "thinking": "high" },
+      "researcher": { "thinking": "high" }
+    }
+  },
   "packages": [
     "npm:pi-subagents@0.91.0"
   ]

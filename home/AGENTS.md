@@ -22,6 +22,7 @@
 - Delegate bulk subagent work to Pi profiles on OpenCode Go (`pi-vibe`, `pi-ios`, `pi-robotics` by job).
 - Use in-session Claude subagents (Opus on medium effort) only when Pi is not suitable.
 - Use Antigravity for Gemini lane work.
+- OpenCode models (Pi, omp) always run at high thinking.
 
 ## Maintaining this file
 
