@@ -130,9 +130,9 @@ ssh studio true                      # needs SSH already enabled and your key ac
 hc machine add studio --name studio  # on the laptop
 ```
 
-Pi and Claude lanes run in their live UI, so you can watch and steer them from Heeler's Agents tab or `hc attach`. Each session closes when the task and its background helpers are done (`home/.pi/extensions/run-once.ts`, `home/.local/share/agent-run/claude-run-once.py`). One waiting on a person closes after 10 minutes; `hc kill <name>` stops one now, helpers included.
+Pi, Claude and Antigravity (`agy`) lanes run in their live UI, so you can watch and steer them from Heeler's Agents tab or `hc attach`. Each session closes when the task and its background helpers are done (`home/.pi/extensions/run-once.ts`, `home/.local/share/agent-run/live-run-once.py`). One waiting on a person closes after 10 minutes; `hc kill <name>` stops one now, helpers included.
 
-- Claude runs without a live view in a folder it has not been told to trust. Open `claude` there once to accept.
+- Claude and `agy` run without a live view in a folder they have not been told to trust. Accepting once in a parent such as `~/projects` covers everything inside it.
 - Subagents inside a session have no row of their own. Open the parent to see them (`/subagents-fleet` in Pi).
 - Another machine needs this repo pulled and `~/.dotfiles` in place before it can take these jobs.
 

@@ -3,11 +3,11 @@ set -euo pipefail
 
 # Dispatch an agent task through herdr-core (hc) with explicit lane wiring.
 # Usage:
-#   agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
+#   agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|claude|agy|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
 
 usage() {
   cat >&2 << 'EOF'
-usage: agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
+usage: agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|claude|agy|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
 EOF
   exit 1
 }
@@ -68,13 +68,15 @@ fi
 PI_BIN="$HOME/.local/bin/pi"
 CLAUDE_BIN="/opt/homebrew/bin/claude"
 [ -x "$CLAUDE_BIN" ] || CLAUDE_BIN="$(command -v claude || true)"
+AGY_BIN="$HOME/.local/bin/agy"
+[ -x "$AGY_BIN" ] || AGY_BIN="$HOME/.gemini/bin/agy"
 HERMES_BIN="$HOME/.local/bin/hermes"
 [ -x "$HERMES_BIN" ] || HERMES_BIN="$(command -v hermes || true)"
 
 # Pi runs in its live UI so it can be watched and steered (Heeler, hc attach).
-# This extension closes it when the task is done; the script does so for Claude.
+# This extension closes it when the task is done; the script does so for Claude and agy.
 RUN_ONCE="$HOME/.dotfiles/home/.pi/extensions/run-once.ts"
-CLAUDE_RUN_ONCE="$HOME/.dotfiles/home/.local/share/agent-run/claude-run-once.py"
+LIVE_RUN_ONCE="$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py"
 
 case "$LANE" in
   pi-vibe)
@@ -90,7 +92,10 @@ case "$LANE" in
     CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/desktop/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session -e "$RUN_ONCE" -- "$TASK")
     ;;
   claude)
-    CMD=(python3 "$CLAUDE_RUN_ONCE" "$CLAUDE_BIN" --model opus --effort medium -- "$TASK")
+    CMD=(python3 "$LIVE_RUN_ONCE" claude "$CLAUDE_BIN" --model opus --effort medium "$TASK")
+    ;;
+  agy)
+    CMD=(python3 "$LIVE_RUN_ONCE" agy "$AGY_BIN" --model gemini-helium-high --mode auto "$TASK")
     ;;
   hermes)
     CMD=("$HERMES_BIN" --in "$CWD" chat -q "$TASK")
@@ -112,8 +117,12 @@ if [ -n "$ON" ]; then
       CMD=(--model opencode-go/deepseek-v4.1-flash --thinking high --no-session -- "$TASK")
       ;;
     claude)
-      REMOTE+='exec python3 "$HOME/.dotfiles/home/.local/share/agent-run/claude-run-once.py" "$(PATH="/opt/homebrew/bin:$PATH" whence -p claude)" "$@"'
-      CMD=(--model opus --effort medium -- "$TASK")
+      REMOTE+='exec python3 "$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py" claude "$(PATH="/opt/homebrew/bin:$PATH" whence -p claude)" "$@"'
+      CMD=(--model opus --effort medium "$TASK")
+      ;;
+    agy)
+      REMOTE+='exec python3 "$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py" agy "$(PATH="$PATH:$HOME/.gemini/bin" whence -p agy)" "$@"'
+      CMD=(--model gemini-helium-high --mode auto "$TASK")
       ;;
     hermes) REMOTE+='exec "$@"'; CMD=(hermes chat -q "$TASK") ;;
   esac
