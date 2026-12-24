@@ -22,6 +22,7 @@
 - Delegate bulk subagent work with `agent-run` to Pi profiles on OpenCode Go (`pi-vibe`, `pi-ios`, `pi-robotics` by job; `pi-desktop` to use Mac apps and websites by hand).
 - When Pi is not suitable, use `agent-run claude "<task>"` (Opus on medium effort). Jobs started with `agent-run` show live in Heeler; in-session Claude subagents do not, so use those only when the work needs this conversation's context.
 - For Gemini lane work, use `agent-run agy "<task>"` (Antigravity on Gemini Helium High).
+- Jobs run without permission prompts. A risky command (push or merge to `main`, deploy, migration, publish, infrastructure or secret change) pauses the job and `agent-run` exits with code 3, showing the command. You decide: `agent-run approve` it if the user's request calls for it and the target is right, otherwise `agent-run deny` it with a reason. Jobs should work and push on a branch or worktree, so expect to deny pushes to `main` unless the user asked for one. Ask the user only if you cannot tell. For `--bg` jobs, run `agent-run wait <job>` to receive these; unanswered ones are refused after 15 minutes.
 - OpenCode models (Pi, omp) always run at high thinking.
 
 ## Maintaining this file

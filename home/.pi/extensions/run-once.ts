@@ -6,7 +6,8 @@
 // person (Escape, a half-typed message, a prompt, no task start) has a time limit.
 
 import { spawnSync } from "node:child_process";
-import { writeSync } from "node:fs";
+import { existsSync, writeSync } from "node:fs";
+import { createRequire } from "node:module";
 import {
   type ExtensionAPI,
   type ExtensionContext,
@@ -22,6 +23,7 @@ const minutes = (name: string, fallback: number) => {
 const PERSON_LIMIT_MS = minutes("PI_RUN_ONCE_PERSON_MINUTES", 10);
 // How long an idle Pi waits for background helpers.
 const HELPER_LIMIT_MS = minutes("PI_RUN_ONCE_HELPER_MINUTES", 120);
+const GUARD = `${import.meta.dirname}/approval-guard.ts`;
 const UNFINISHED = "closed before it finished";
 const POLL_MS = 1_000;
 const FORCE_EXIT_MS = 10_000;
@@ -108,6 +110,24 @@ export default function (pi: ExtensionAPI) {
   pi.on("project_trust", (event) => ({
     trusted: new ProjectTrustStore(getAgentDir()).get(event.cwd) === null ? "no" : "undecided",
   }));
+
+  // Helpers do not load this session's extensions by themselves (pi-subagents
+  // docs/agents.md, "Required host extensions").
+  let guard: { dispose(): void } | undefined;
+  pi.on("session_start", async (_event, ctx) => {
+    const helpers = `${getAgentDir()}/npm/node_modules/pi-subagents/package.json`;
+    if (!existsSync(helpers)) return;
+    const { registerRequiredChildExtensions } = await import(
+      createRequire(helpers).resolve("pi-subagents/required-child-extensions")
+    );
+    guard?.dispose();
+    guard = registerRequiredChildExtensions({
+      sessionId: ctx.sessionManager.getSessionId(),
+      extensions: [{ id: "approval-guard", path: GUARD }],
+      requireForAllRunners: true,
+    });
+  });
+  pi.on("session_shutdown", () => guard?.dispose());
 
   pi.on("session_start", (_event, ctx) => {
     clearInterval(timer);

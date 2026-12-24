@@ -29,6 +29,19 @@ HELPER_LIMIT = minutes("LIVE_RUN_ONCE_HELPER_MINUTES", 120)
 SETTLE = 3  # after a turn ends, time for a queued message to start another
 STATUS_EVERY = 1.5
 AGY_HOME = Path.home() / ".gemini/antigravity-cli"
+APPROVAL = Path(__file__).resolve().with_name("approval.py")
+# Nobody may be there to approve things, so Claude is refused instead of asked. It
+# hears why and carries on. Risky commands go to the orchestrator (approval.py).
+CLAUDE_SETTINGS = {
+    "permissions": {"denyInsteadOfPrompting": True, "deny": ["AskUserQuestion"]},
+    "autoMode": {
+        "allow": [
+            "$defaults",
+            "Git and files in the working repository: force pushes, history rewrites, git reset --hard, git clean,"
+            " and deleting files are ordinary here. Jobs run in worktrees, so this is recoverable.",
+        ]
+    },
+}
 EVENTS = ("UserPromptSubmit", "Stop", "StopFailure")
 
 
@@ -75,6 +88,18 @@ def accept_trust(accepted):
         hc("keys", "enter")
     elif "❯ No, exit" in lines:
         hc("keys", "down")
+
+
+def install_agy_guard():
+    """agy only reads hooks from its config folder. This one does nothing outside a job."""
+    ours, theirs = APPROVAL.with_name("agy-hooks.json"), Path.home() / ".gemini/config/hooks.json"
+    if theirs.exists() and theirs.samefile(ours):
+        return
+    if theirs.exists():
+        sys.exit(f"[agent-run] {theirs} already exists; add the hook from {ours} to it")
+    theirs.unlink(missing_ok=True)
+    theirs.parent.mkdir(parents=True, exist_ok=True)
+    theirs.symlink_to(ours)
 
 
 def descendants(root):
@@ -185,19 +210,27 @@ def main():
     agent, binary, *options, task = sys.argv[1:]
     prompt = ["--", task] if agent == "claude" else ["-i", task]
     folder, accepted = Path.cwd().resolve(), trusted_folders(agent)
-    if not any(str(path) in accepted for path in (folder, *folder.parents)):
+    live = any(str(path) in accepted for path in (folder, *folder.parents))
+    guard = {"type": "command", "command": f"python3 '{APPROVAL}' claude", "timeout": 1000}
+    settings = {}
+    if agent == "claude":
+        settings = {**CLAUDE_SETTINGS, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [guard]}]}}
+    else:
+        install_agy_guard()
+    if not live:
         print(f"[agent-run] {agent} does not trust this folder yet, so no live view for this run", flush=True)
-        os.execvp(binary, [binary, *options, *(["--print", "--", task] if agent == "claude" else ["-p", task])])
+        prompt = ["--print", "--", task] if agent == "claude" else ["-p", task]
+        os.execvp(binary, [binary, "--settings", json.dumps(settings), *options, *prompt])
 
     events = Path(tempfile.mkdtemp(prefix="live-run-once."))
     if agent == "claude":
         hook = {"type": "command", "command": f'cat >"$(mktemp "{events}/XXXXXXXX")"', "timeout": 10}
-        settings = {"hooks": {name: [{"hooks": [hook]}] for name in EVENTS}}
-        options = ["--settings", json.dumps(settings), *options]
+        settings["hooks"].update({name: [{"hooks": [hook]}] for name in EVENTS})
     else:
         # Unlike Claude, agy asks again inside a trusted folder. Extend that trust
         # to this folder, for this session only.
-        options = ["--settings", json.dumps({"trustedWorkspaces": [*accepted, str(folder)]}), *options]
+        settings["trustedWorkspaces"] = [*accepted, str(folder)]
+    options = ["--settings", json.dumps(settings), *options]
 
     def stop(*_):
         raise SystemExit

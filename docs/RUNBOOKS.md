@@ -130,9 +130,11 @@ ssh studio true                      # needs SSH already enabled and your key ac
 hc machine add studio --name studio  # on the laptop
 ```
 
-Pi, Claude and Antigravity (`agy`) lanes run in their live UI, so you can watch and steer them from Heeler's Agents tab or `hc attach`. Each session closes when the task and its background helpers are done (`home/.pi/extensions/run-once.ts`, `home/.local/share/agent-run/live-run-once.py`). One waiting on a person closes after 10 minutes; `hc kill <name>` stops one now, helpers included.
+Pi, Claude and Antigravity (`agy`) lanes run in their live UI, so you can watch and steer them from Heeler's Agents tab or `hc attach`. Each session closes when the task and its background helpers are done (`home/.pi/extensions/run-once.ts`, `home/.local/share/agent-run/live-run-once.py`). One waiting on a person (after Escape, say) closes after 10 minutes; `hc kill <name>` stops one now, helpers included.
 
 - Claude and `agy` run without a live view in a folder they have not been told to trust. Accepting once in a parent such as `~/projects` covers everything inside it, git repositories included: `agent-run` answers the trust question for those.
+- Jobs never ask you for permission. Pushes to branches, deletes and ordinary commands just run. Pushes and PR merges to `main` or `master`, deploys, migrations, publishing, infrastructure and secret changes, `sudo`, and deleting a whole home folder pause the job and go to whoever started it, normally Opus, to approve or deny. The rules are in `home/.local/share/agent-run/approval.py`; after changing them run `python3 -m unittest discover home/.local/share/agent-run`.
+- The rules read shell commands. They do not see a deploy hidden inside another script, or one made through an MCP tool. Claude's own auto mode check still refuses some of those; Pi and `agy` have no second check.
 - Subagents inside a session have no row of their own. Open the parent to see them (`/subagents-fleet` in Pi).
 - Another machine needs this repo pulled and `~/.dotfiles` in place before it can take these jobs.
 
