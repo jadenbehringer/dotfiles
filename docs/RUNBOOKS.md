@@ -109,3 +109,29 @@ rm -f ~/.omp/agent/agent.db-wal ~/.omp/agent/agent.db-shm
 ```
 
 Same pattern for `spark-agent.db` -> `~/.omp/profiles/spark/agent/agent.db` if needed. Remember restoring `default-agent.db` re-enables the removed `anthropic` and `google-antigravity` OAuth entries.
+
+## 8. Machine mesh (studio, air, mini)
+
+The Studio is the hub. Other machines send work to it.
+
+```bash
+cd ~/projects/dotfiles
+./scripts/setup-machine-aliases.sh --air-host <air-tailscale-name> --mini-user <mini-whoami>   # preview
+./scripts/setup-machine-aliases.sh --air-host <air-tailscale-name> --mini-user <mini-whoami> --apply
+ssh studio true                      # needs SSH already enabled and your key accepted
+hc machine add studio --name studio  # on the laptop
+```
+
+Dispatch to another machine:
+
+```bash
+agent-run pi-vibe "Reply with only: ok" --on studio
+```
+
+Studio first on the laptop: `export AGENT_RUN_ON=studio` in the laptop shell. Use `--local` to override once. `--cwd` is a path on the target machine.
+
+Add named memory to a task: `agent-run claude "..." --project agent-system` (needs `~/projects/agent-memory-vault`).
+
+## 9. Hermes jobs and memory
+
+Jobs live in the private vault repo, so they need no rebuild: see `~/projects/agent-memory-vault/README.md`.

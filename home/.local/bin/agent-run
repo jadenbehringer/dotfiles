@@ -3,11 +3,11 @@ set -euo pipefail
 
 # Dispatch an agent task through herdr-core (hc) with explicit lane wiring.
 # Usage:
-#   agent-run <pi-vibe|pi-ios|pi-robotics|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir]
+#   agent-run <pi-vibe|pi-ios|pi-robotics|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
 
 usage() {
   cat >&2 << 'EOF'
-usage: agent-run <pi-vibe|pi-ios|pi-robotics|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir]
+usage: agent-run <pi-vibe|pi-ios|pi-robotics|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
 EOF
   exit 1
 }
@@ -19,13 +19,20 @@ shift 2
 
 BG=0
 NAME=""
-CWD="$PWD"
+CWD=""
+# AGENT_RUN_ON makes another machine the default (set it on the laptop, not the hub).
+ON="${AGENT_RUN_ON:-}"
+PACK_ARGS=()
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --bg) BG=1; shift ;;
     --name) NAME="${2:?--name requires a value}"; shift 2 ;;
     --cwd) CWD="${2:?--cwd requires a value}"; shift 2 ;;
+    --on) ON="${2:?--on requires a machine}"; shift 2 ;;
+    --local) ON=""; shift ;;
+    --project) PACK_ARGS+=(--project "${2:?--project requires a slug}"); shift 2 ;;
+    --person) PACK_ARGS+=(--person "${2:?--person requires a slug}"); shift 2 ;;
     -h|--help) usage ;;
     *) echo "agent-run: unknown arg: $1" >&2; usage ;;
   esac
@@ -38,7 +45,25 @@ fi
 [ -n "$HC" ] && [ -x "$HC" ] || { echo "agent-run: hc not found" >&2; exit 1; }
 
 [ -n "$NAME" ] || NAME="${LANE}-$(date +%H%M%S)"
-HC_ARGS=(run --bg --name "$NAME" --cwd "$CWD")
+HC_ARGS=(run --bg --name "$NAME")
+if [ -n "$ON" ]; then
+  # Local paths may not exist on the other machine, so pass --cwd only if asked.
+  HC_ARGS+=(--on "$ON")
+  [ -z "$CWD" ] || HC_ARGS+=(--cwd "$CWD")
+else
+  [ -n "$CWD" ] || CWD="$PWD"
+  HC_ARGS+=(--cwd "$CWD")
+fi
+
+# Named memory files are assembled here, by the dispatcher.
+if [ "${#PACK_ARGS[@]}" -gt 0 ]; then
+  VAULT="${AI_SETUP_VAULT:-$HOME/projects/agent-memory-vault}"
+  PACK="$(python3 "$VAULT/scripts/pack-context.py" "$LANE" "${PACK_ARGS[@]}")"
+  TASK="$PACK
+
+# Task
+$TASK"
+fi
 
 PI_BIN="$HOME/.local/bin/pi"
 CLAUDE_BIN="/opt/homebrew/bin/claude"
@@ -67,6 +92,21 @@ case "$LANE" in
     usage
     ;;
 esac
+
+if [ -n "$ON" ]; then
+  # Resolve binaries and profile folders on the other machine, where the
+  # username (and so $HOME) can differ.
+  REMOTE='PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"; exec "$@"'
+  case "$LANE" in
+    pi-*)
+      REMOTE='export PI_CODING_AGENT_DIR="$HOME/.pi/profiles/'"${LANE#pi-}"'/agent"; '"$REMOTE"
+      CMD=(pi --model opencode-go/deepseek-v4.1-flash --thinking low --no-session --print "$TASK")
+      ;;
+    claude) CMD[0]=claude ;;
+    hermes) CMD=(hermes chat -q "$TASK") ;;
+  esac
+  CMD=(/bin/zsh -lc "$REMOTE" agent-run "${CMD[@]}")
+fi
 
 SPAWN_JSON="$("$HC" "${HC_ARGS[@]}" -- "${CMD[@]}")"
 ADDR="$(printf '%s' "$SPAWN_JSON" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("address") or "")')"
