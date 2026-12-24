@@ -3,11 +3,11 @@ set -euo pipefail
 
 # Dispatch an agent task through herdr-core (hc) with explicit lane wiring.
 # Usage:
-#   agent-run <pi-vibe|pi-ios|pi-robotics|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
+#   agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
 
 usage() {
   cat >&2 << 'EOF'
-usage: agent-run <pi-vibe|pi-ios|pi-robotics|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
+usage: agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|claude|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
 EOF
   exit 1
 }
@@ -73,13 +73,16 @@ HERMES_BIN="$HOME/.local/bin/hermes"
 
 case "$LANE" in
   pi-vibe)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/vibe/agent" --model opencode-go/deepseek-v4.1-flash --thinking low --no-session --print "$TASK")
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/vibe/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session --print "$TASK")
     ;;
   pi-ios)
     CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/ios/agent" --model opencode-go/deepseek-v4.1-flash --thinking low --no-session --print "$TASK")
     ;;
   pi-robotics)
     CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/robotics/agent" --model opencode-go/deepseek-v4.1-flash --thinking low --no-session --print "$TASK")
+    ;;
+  pi-desktop)
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/desktop/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session --print "$TASK")
     ;;
   claude)
     CMD=("$CLAUDE_BIN" --model opus --effort medium --print "$TASK")

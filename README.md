@@ -48,7 +48,7 @@ All profiles include `configuration.nix`, `auto-update.nix`, and `home.nix` (zsh
    - Claude Code: run `claude` and log in to your `claude.ai` Pro subscription.
    - Antigravity: sign in via `Antigravity.app` (provides `~/.gemini/bin/agy`).
    - OpenCode Go for Pi and `ai-usage`:
-     - Run `pi-vibe` and `/login opencode-go` (repeat for `pi-ios` and `pi-robotics`, or place `auth.json` mode `0600` in each `~/.pi/profiles/<name>/agent/`).
+     - Run `pi-vibe` and `/login opencode-go` (repeat for `pi-ios` and `pi-robotics`; `pi-desktop` shares the `pi-vibe` login, or place `auth.json` mode `0600` in each `~/.pi/profiles/<name>/agent/`).
      - Create `~/.config/ai-setup/opencode-go.env` (mode `0600`) containing `export OPENCODE_GO_API_KEY='...'`.
 
 6. **Post-rebuild checks (open a fresh terminal first):**
@@ -57,7 +57,7 @@ All profiles include `configuration.nix`, `auto-update.nix`, and `home.nix` (zsh
    claude --version
    pi --version
    hc --version && hc ls
-   alias cc pi-vibe pi-ios pi-robotics
+   alias cc pi-vibe pi-ios pi-robotics pi-desktop
    ai-usage
    ```
    If running `Herdr.app`, open it once so it attaches to `herdr-core` (`hc`) and loads `~/.config/herdr-app/{settings.json,keys.json,themes/rose-pine-moon-selection.json}` and the `AI Usage` mod.
@@ -116,5 +116,6 @@ Once on the mini:
 
 - Never commit API keys, tokens, `auth.json`, or `*.env` files.
 - `home.activation.piExtensions` pins `pi-subagents@0.91.0` (`pi-vibe`) and `simvyn@2.7.4` (`pi-ios`).
+- `pi-desktop` drives Mac apps through `~/.local/bin/desk` (`desk help`). Its terminal needs Accessibility and Screen Recording under Privacy & Security.
 - `home.activation.herdrCore` installs `herdr-core` (`hc`) into `~/.local/bin/hc` if absent.
 - `home.activation.uvTools` installs `mlx-whisper` and `trafilatura` via `uv`.

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Drive one Mac app from an agent: see its windows, read its controls, click, type.
+# Builds itself from ../share/desk/desk.swift when that changes. Run `desk help`.
+set -euo pipefail
+SRC="$HOME/projects/dotfiles/home/.local/share/desk/desk.swift"
+BIN="$HOME/.cache/desk/desk"
+if [ ! -x "$BIN" ] || [ "$SRC" -nt "$BIN" ]; then
+  mkdir -p "$(dirname "$BIN")"
+  TMP="$(mktemp "$BIN.XXXXXX")"
+  /usr/bin/swiftc -O -swift-version 5 -suppress-warnings "$SRC" -o "$TMP" >&2
+  mv "$TMP" "$BIN"
+fi
+exec "$BIN" "$@"

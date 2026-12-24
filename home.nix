@@ -81,6 +81,7 @@ in
       pi-vibe = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/vibe/agent pi";
       pi-ios = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/ios/agent pi";
       pi-robotics = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/robotics/agent pi";
+      pi-desktop = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/desktop/agent pi";
     };
   };
 
@@ -132,6 +133,8 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/agent-run";
   home.file.".local/bin/agent-worktree".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/agent-worktree";
+  home.file.".local/bin/desk".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/desk";
 
   # omp: only the config files; ~/.omp also holds dbs, sessions, and auth.
   home.file.".omp/agent/config.yml".source =
@@ -222,4 +225,14 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
   home.file.".pi/profiles/robotics/agent/AGENTS.md".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+  home.file.".pi/profiles/desktop/agent/AGENTS.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+
+  # pi-desktop: computer use through ~/.local/bin/desk, with the vibe sign-in.
+  home.file.".pi/profiles/desktop/agent/APPEND_SYSTEM.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/desktop/agent/APPEND_SYSTEM.md";
+  home.file.".pi/profiles/desktop/agent/settings.json".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/desktop/agent/settings.json";
+  home.file.".pi/profiles/desktop/agent/auth.json".source =
+    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.pi/profiles/vibe/agent/auth.json";
 }
