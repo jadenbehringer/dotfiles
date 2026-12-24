@@ -138,6 +138,8 @@ Pi, Claude and Antigravity (`agy`) lanes run in their live UI, so you can watch 
 - Subagents inside a session have no row of their own. Open the parent to see them (`/subagents-fleet` in Pi).
 - Another machine needs this repo pulled and `~/.dotfiles` in place before it can take these jobs.
 
+Which agent gets which task is set in `home/AGENTS.md` (Model routing): difficulty first, then budget. `ai-usage --plan` shows the budget side: what is left of the 5 hour session, how much of each week (Claude, Gemini) or month (OpenCode) is used against how much of it has passed, and which agent to favour now. Claude's target runs a little behind an even pace to save some for late in the week; the curve is `BUDGETS` in `ai-usage`. Claude's figures come from its status line, so they only update while a Claude session is open on that Mac.
+
 Dispatch to another machine:
 
 ```bash

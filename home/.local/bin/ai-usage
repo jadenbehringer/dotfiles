@@ -251,22 +251,48 @@ def parse_opencode_summary(summary: str) -> dict[str, Any]:
     return parsed
 
 
-def collect_opencode_go(cache_file: Path, ttl_seconds: int, force: bool, ref: dt.datetime) -> dict[str, Any]:
-    api_key = os.environ.get("OPENCODE_GO_API_KEY") or os.environ.get("OPENCODE_API_KEY")
-    if not api_key:
-        return {
-            "available": False,
-            "source": OPENCODE_GO_USAGE_URL,
-            "reason": "OPENCODE_GO_API_KEY not set in environment",
-            "cached": False,
-        }
+def find_opencode_key() -> str | None:
+    """The key from the environment, the file in docs/RUNBOOKS.md, or Pi's own sign-in."""
+    key = os.environ.get("OPENCODE_GO_API_KEY") or os.environ.get("OPENCODE_API_KEY")
+    if key:
+        return key
+    try:
+        text = (Path.home() / ".config/ai-setup/opencode-go.env").read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    found = re.search(r"""^\s*(?:export\s+)?OPENCODE_GO_API_KEY=["']?([^"'\s]+)""", text, re.MULTILINE)
+    if found:
+        return found.group(1)
+    try:
+        proc = subprocess.run(
+            [str(Path.home() / ".local/bin/pi"), "auth", "print-api-key", "--provider", "opencode-go"],
+            env={**os.environ, "PI_CODING_AGENT_DIR": str(Path.home() / ".pi/profiles/vibe/agent")},
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return proc.stdout.strip() or None if proc.returncode == 0 else None
 
+
+def collect_opencode_go(cache_file: Path, ttl_seconds: int, force: bool, ref: dt.datetime) -> dict[str, Any]:
     if not force:
         cached = read_json(cache_file)
         if cache_is_fresh(cached, ttl_seconds, ref) and isinstance(cached.get("result"), dict):
             result = dict(cached["result"])
             result["cached"] = True
             return result
+
+    api_key = find_opencode_key()
+    if not api_key:
+        return {
+            "available": False,
+            "source": OPENCODE_GO_USAGE_URL,
+            "reason": "no OpenCode Go key in the environment, ~/.config/ai-setup/opencode-go.env or Pi",
+            "cached": False,
+        }
 
     req = urllib.request.Request(
         OPENCODE_GO_USAGE_URL,
@@ -391,6 +417,100 @@ def evaluate_alerts(output: dict[str, Any]) -> list[str]:
     return alerts
 
 
+# How agent-run names each subscription, the window to use up by its reset, and the
+# shorter windows that can block it before then. Then the percent never handed out
+# (the orchestrator runs on Claude too) and the pace: 1 spends evenly, lower saves
+# more for late in the window in case something urgent comes up.
+BUDGETS = (
+    ("claude", "agent-run claude", "seven_day", ("five_hour",), 5.0, 0.8),
+    ("antigravity", "agent-run agy", "weekly", ("five_hour",), 0.0, 1.0),
+    ("opencode_go", "agent-run pi-*", "monthly", ("rolling_5h", "weekly"), 0.0, 1.0),
+)
+BLOCKED_BELOW = 10.0  # percent left in a shorter window
+LOW_BELOW = 35.0  # percent left, when it is also being used faster than time passes
+SPEND, EASE = 1.1, 0.9  # budget left compared with the target
+
+
+def window_seconds(name: str, resets_at: dt.datetime) -> float:
+    if name in ("seven_day", "weekly"):
+        return 7 * 86400
+    if name == "monthly":
+        last_month = resets_at.replace(day=1) - dt.timedelta(days=1)
+        return last_month.day * 86400
+    return 5 * 3600
+
+
+def left(win: Any, ref: dt.datetime) -> tuple[float, dt.datetime] | None:
+    """Percent left and reset time. A window whose reset has passed is full again."""
+    if not isinstance(win, dict) or not isinstance(win.get("remaining_percent"), (int, float)):
+        return None
+    reset = parse_iso_or_epoch(win.get("resets_at"))
+    if reset is None:
+        return None
+    return (100.0 if reset <= ref else float(win["remaining_percent"])), reset
+
+
+def in_words(seconds: float) -> str:
+    if seconds < 5400:
+        return f"{max(0, round(seconds / 60))}m"
+    hours = round(seconds / 3600)
+    return f"{hours // 24}d {hours % 24}h" if hours >= 24 else f"{hours}h"
+
+
+def plan(output: dict[str, Any], ref: dt.datetime) -> str:
+    """Which subscription to lean on now to use each one up by its reset."""
+    rows: list[tuple[float, str]] = []
+    for lane_name, command, goal, caps, reserve, pace in BUDGETS:
+        lane = output["lanes"][lane_name]
+        window = left(lane.get(goal), ref) if lane.get("available") else None
+        if window is None:
+            rows.append((0.5, f"{command:17} UNKNOWN      {lane.get('reason', f'no {goal} figure')}"))
+            continue
+        remaining, reset = window
+        length = window_seconds(goal, reset)
+        time_left = (reset - ref).total_seconds()
+        if time_left <= 0:
+            time_left = length
+        time_percent = max(100.0 * time_left / length, 0.5)
+        target = reserve + (100.0 - reserve) * (time_percent / 100.0) ** pace
+        ratio = max(remaining - reserve, 0.0) / (target - reserve)
+        period = "month" if goal == "monthly" else "week"
+        detail = f"{period}: {100 - remaining:.0f}% used (target {100 - target:.0f}%), {100 - time_percent:.0f}% gone, resets in {in_words(time_left)}"
+
+        blocked = low = None
+        for cap in caps:
+            short = left(lane.get(cap), ref)
+            if short:
+                name = "week" if cap == "weekly" else "session"
+                short_time = max((short[1] - ref).total_seconds(), 0.0)
+                detail += f"; {name}: {short[0]:.0f}% left"
+                if short_time:
+                    detail += f", resets in {in_words(short_time)}"
+                time_share = 100.0 * short_time / window_seconds(cap, short[1])
+                if short[0] < BLOCKED_BELOW:
+                    blocked = max(blocked or short[1], short[1])
+                elif short[0] < min(LOW_BELOW, time_share):
+                    low = name
+        if lane.get("stale"):
+            detail += f"; figures {in_words(lane.get('age_seconds') or 0)} old"
+
+        if remaining <= reserve:
+            ratio, verdict = -1.0, "KEEP BACK" if remaining > 0 else "USED UP"
+        elif blocked:
+            ratio, verdict = 0.0, f"WAIT {in_words((blocked - ref).total_seconds())}"
+        elif low:
+            ratio, verdict = min(ratio, EASE) / 2, f"{low.upper()} LOW"
+        elif ratio >= SPEND:
+            verdict = "USE MORE"
+        elif ratio <= EASE:
+            verdict = "USE LESS"
+        else:
+            verdict = "ON PACE"
+        rows.append((ratio, f"{command:17} {verdict:12} {detail}"))
+    rows.sort(key=lambda row: row[0], reverse=True)
+    return "Budget now, most room first:\n" + "\n".join(line for _, line in rows)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Return cached subscription quota JSON.")
     parser.add_argument("--max-age", type=int, default=DEFAULT_TTL_SECONDS, help="Cache TTL in seconds (default: 180)")
@@ -400,6 +520,11 @@ def main() -> int:
         "--check",
         action="store_true",
         help="Exit non-zero and print alert lines if any window is <20%% remaining or claude.five_hour is <10%%",
+    )
+    parser.add_argument(
+        "--plan",
+        action="store_true",
+        help="Say which subscription to lean on now to use each one up by its weekly or monthly reset",
     )
     args = parser.parse_args()
 
@@ -425,6 +550,10 @@ def main() -> int:
                 print(line)
             return 2
         print("OK: all available usage lanes >=20% remaining (claude.five_hour >=10%)")
+        return 0
+
+    if args.plan:
+        print(plan(output, ref))
         return 0
 
     if args.compact:

@@ -19,9 +19,17 @@
 ## Model routing
 
 - Claude Code orchestrates with Opus on medium effort by default (Sonnet is fine for lighter orchestration).
-- Delegate bulk subagent work with `agent-run` to Pi profiles on OpenCode Go (`pi-vibe`, `pi-ios`, `pi-robotics` by job; `pi-desktop` to use Mac apps and websites by hand).
-- When Pi is not suitable, use `agent-run claude "<task>"` (Opus on medium effort). Jobs started with `agent-run` show live in Heeler; in-session Claude subagents do not, so use those only when the work needs this conversation's context.
-- For Gemini lane work, use `agent-run agy "<task>"` (Antigravity on Gemini Helium High).
+- Delegate with `agent-run`, so jobs show live in Heeler. In-session Claude subagents do not, so use those only when the work needs this conversation's context.
+- Pick by difficulty first:
+  - Pi is the default and takes everything not listed below: `agent-run pi-vibe` (DeepSeek), or `pi-ios`, `pi-robotics`, `pi-desktop` (Mac apps and websites by hand) by job. That includes features of any size, UI, research, long documents, code review, ordinary bugs, refactors and tests.
+  - Gemini gets only architecture and really hard bugs: `agent-run agy` (Gemini Helium High). A bug counts as really hard when the cause is unclear after a proper look, or it is a race, memory or cross-system problem.
+  - Ultra critical only goes to Claude: `agent-run claude` (Opus on medium effort). Mistakes that are costly and hard to undo: production incidents, payments, auth, migrations or loss of real data, or hard work Gemini has already failed.
+- Then check the budget with `ai-usage --plan` before delegating. It covers the current 5 hour session as well as the week (Claude, Gemini) and month (OpenCode). The aim is to finish each week and month with little left over.
+  - If a task suits both Pi and Gemini, take the one listed higher.
+  - `USE MORE` means it will not use up its week or month at this rate, so move work up to it, hardest first, and more of it the closer the reset. Gemini takes the harder Pi tasks. Claude takes Gemini's tasks, then the harder Pi tasks if it still has room. Leave easy work on Pi. `USE LESS`: move only borderline tasks, between Pi and Gemini. `SESSION LOW` or `WEEK LOW`: finish what is running, start only small jobs. `WAIT`, `KEEP BACK` or `USED UP`: start nothing on it.
+  - When Pi or Gemini is out, the other takes its work. When both are out, wait for the earlier reset; use Claude only if the work cannot wait.
+  - Do not move work up to Claude just because it has room, unless it says `USE MORE`. Never move ultra critical work down: hold it and tell the user when Claude resets. Never invent work to use budget up.
+- If a job comes back wrong twice, move it up a level instead of retrying.
 - Jobs run without permission prompts. A risky command (push or merge to `main`, deploy, migration, publish, infrastructure or secret change) pauses the job and `agent-run` exits with code 3, showing the command. You decide: `agent-run approve` it if the user's request calls for it and the target is right, otherwise `agent-run deny` it with a reason. Jobs should work and push on a branch or worktree, so expect to deny pushes to `main` unless the user asked for one. Ask the user only if you cannot tell. For `--bg` jobs, run `agent-run wait <job>` to receive these; unanswered ones are refused after 15 minutes.
 - OpenCode models (Pi, omp) always run at high thinking.
 
