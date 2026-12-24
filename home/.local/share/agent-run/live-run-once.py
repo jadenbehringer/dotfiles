@@ -27,7 +27,7 @@ def minutes(name, default):
 PERSON_LIMIT = minutes("LIVE_RUN_ONCE_PERSON_MINUTES", 10)
 HELPER_LIMIT = minutes("LIVE_RUN_ONCE_HELPER_MINUTES", 120)
 SETTLE = 3  # after a turn ends, time for a queued message to start another
-STATUS_EVERY = 3
+STATUS_EVERY = 1.5
 AGY_HOME = Path.home() / ".gemini/antigravity-cli"
 EVENTS = ("UserPromptSubmit", "Stop", "StopFailure")
 
@@ -61,6 +61,22 @@ def hc_status(field="state"):
         return None
 
 
+def accept_trust(accepted):
+    """Answer Claude's folder trust question when a parent folder is trusted.
+
+    Claude asks again at every git repository, and has no option to extend trust.
+    Anything unexpected on screen is left for a person.
+    """
+    lines = [line.strip() for line in hc("read").splitlines()]
+    inside = any(line.startswith("/") and any(str(p) in accepted for p in Path(line).parents) for line in lines)
+    if "Trust this folder?" not in lines or not inside:
+        return
+    if "❯ Yes, I trust this folder" in lines:
+        hc("keys", "enter")
+    elif "❯ No, exit" in lines:
+        hc("keys", "down")
+
+
 def descendants(root):
     out = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout
     children = {}
@@ -90,7 +106,7 @@ def read_events(folder):
         yield event
 
 
-def supervise_claude(claude, events):
+def supervise_claude(claude, events, accepted):
     """Wait until Claude should close. Returns (failure or "", answer)."""
     answer, failure = "", ""
     state, since = "starting", time.monotonic()
@@ -110,6 +126,8 @@ def supervise_claude(claude, events):
         now = time.monotonic()
         if now - status_at > STATUS_EVERY:
             status, status_at = hc_status(), now
+            if state == "starting" and status == "blocked":
+                accept_trust(accepted)
             # Escape ends a turn without a hook; Claude then shows as no longer working.
             waiting = status == "blocked" or (state == "working" and status not in ("working", None))
             waiting_at = (waiting_at or now) if waiting else None
@@ -194,7 +212,7 @@ def main():
     failure, answer = "closed before it finished", ""
     try:
         if agent == "claude":
-            failure, answer = supervise_claude(child, events)
+            failure, answer = supervise_claude(child, events, accepted)
         else:
             failure = supervise_agy(child)
     finally:
