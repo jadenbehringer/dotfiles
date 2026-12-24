@@ -117,4 +117,5 @@ Once on the mini:
 - Never commit API keys, tokens, `auth.json`, or `*.env` files.
 - `home.activation.piExtensions` pins `pi-subagents@0.91.0` (`pi-vibe`) and `simvyn@2.7.4` (`pi-ios`).
 - `home.activation.herdrCore` installs `herdr-core` (`hc`) into `~/.local/bin/hc` if absent.
+- `home.activation.piInstall` installs Pi into `~/.local/bin/pi` if absent, adding Node through `fnm` first if needed.
 - `home.activation.uvTools` installs `mlx-whisper` and `trafilatura` via `uv`.
