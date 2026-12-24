@@ -71,21 +71,26 @@ CLAUDE_BIN="/opt/homebrew/bin/claude"
 HERMES_BIN="$HOME/.local/bin/hermes"
 [ -x "$HERMES_BIN" ] || HERMES_BIN="$(command -v hermes || true)"
 
+# Pi runs in its live UI so it can be watched and steered (Heeler, hc attach).
+# This extension closes it when the task is done; the script does so for Claude.
+RUN_ONCE="$HOME/.dotfiles/home/.pi/extensions/run-once.ts"
+CLAUDE_RUN_ONCE="$HOME/.dotfiles/home/.local/share/agent-run/claude-run-once.py"
+
 case "$LANE" in
   pi-vibe)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/vibe/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session --print "$TASK")
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/vibe/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session -e "$RUN_ONCE" -- "$TASK")
     ;;
   pi-ios)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/ios/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session --print "$TASK")
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/ios/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session -e "$RUN_ONCE" -- "$TASK")
     ;;
   pi-robotics)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/robotics/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session --print "$TASK")
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/robotics/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session -e "$RUN_ONCE" -- "$TASK")
     ;;
   pi-desktop)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/desktop/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session --print "$TASK")
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/desktop/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session -e "$RUN_ONCE" -- "$TASK")
     ;;
   claude)
-    CMD=("$CLAUDE_BIN" --model opus --effort medium --print "$TASK")
+    CMD=(python3 "$CLAUDE_RUN_ONCE" "$CLAUDE_BIN" --model opus --effort medium -- "$TASK")
     ;;
   hermes)
     CMD=("$HERMES_BIN" --in "$CWD" chat -q "$TASK")
@@ -100,14 +105,17 @@ if [ -n "$ON" ]; then
   # Resolve binaries and profile folders on the other machine, where the
   # username (and so $HOME) can differ.
   # A non-interactive shell skips .zshrc, so load fnm here: pi needs its node.
-  REMOTE='PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"; command -v fnm >/dev/null && eval "$(fnm env --shell zsh)"; exec "$@"'
+  REMOTE='PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"; command -v fnm >/dev/null && eval "$(fnm env --shell zsh)"; '
   case "$LANE" in
     pi-*)
-      REMOTE='export PI_CODING_AGENT_DIR="$HOME/.pi/profiles/'"${LANE#pi-}"'/agent"; '"$REMOTE"
-      CMD=(pi --model opencode-go/deepseek-v4.1-flash --thinking high --no-session --print "$TASK")
+      REMOTE+='export PI_CODING_AGENT_DIR="$HOME/.pi/profiles/'"${LANE#pi-}"'/agent"; exec pi -e "$HOME/.dotfiles/home/.pi/extensions/run-once.ts" "$@"'
+      CMD=(--model opencode-go/deepseek-v4.1-flash --thinking high --no-session -- "$TASK")
       ;;
-    claude) CMD[0]=claude ;;
-    hermes) CMD=(hermes chat -q "$TASK") ;;
+    claude)
+      REMOTE+='exec python3 "$HOME/.dotfiles/home/.local/share/agent-run/claude-run-once.py" "$(PATH="/opt/homebrew/bin:$PATH" whence -p claude)" "$@"'
+      CMD=(--model opus --effort medium -- "$TASK")
+      ;;
+    hermes) REMOTE+='exec "$@"'; CMD=(hermes chat -q "$TASK") ;;
   esac
   CMD=(/bin/zsh -lc "$REMOTE" agent-run "${CMD[@]}")
 fi
@@ -118,10 +126,26 @@ ADDR="$(printf '%s' "$SPAWN_JSON" | python3 -c 'import sys,json; d=json.load(sys
 
 echo "lane=$LANE name=$NAME address=$ADDR cwd=$CWD"
 echo "wait: $HC wait $ADDR"
-echo "read: $HC read $ADDR"
+echo "read: $HC read $ADDR --lines 2000"
+echo "stop: $HC kill $ADDR"
 echo "clean: $HC rm $ADDR"
 
 if [ "$BG" -eq 0 ]; then
-  "$HC" wait "$ADDR"
-  "$HC" read "$ADDR"
+  # hc wait also returns at its time limit and whenever the agent goes idle, so
+  # keep waiting until the program itself has ended.
+  while :; do
+    INFO="$("$HC" get "$ADDR" --json)"
+    CODE="$(printf '%s' "$INFO" | python3 -c 'import sys,json
+d=json.load(sys.stdin)
+if d["state"]!="live": print(1 if d["exit_code"] is None or d["reason"]=="killed" else d["exit_code"])')"
+    [ -z "$CODE" ] || break
+    "$HC" wait "$ADDR" --json >/dev/null || true
+    sleep 1
+  done
+  # Pi's screen holds the whole session; run-once.ts marks where the answer starts.
+  "$HC" read "$ADDR" --lines 2000 | awk '
+    /^\[agent-run\] / { out = "" }
+    { out = out $0 "\n" }
+    END { printf "%s", out }' | cat -s
+  exit "$CODE"
 fi

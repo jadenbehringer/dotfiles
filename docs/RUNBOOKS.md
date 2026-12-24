@@ -49,18 +49,26 @@ brew services start ollama
 
 See `docs/MINI-MODELS.md` for model pulls (keep resident <= 8 GB).
 
-## 3. Phone Pairing (Herdr & Heeler over Tailscale SSH)
+## 3. Phone Pairing (Herdr & Heeler over Tailscale)
 
-On Studio:
+Run on the Mac the phone should connect to, as the account it should sign in to.
 
-```bash
-tailscale set --ssh
-# Or enable System Settings -> General -> Sharing -> Remote Login
-# and append ~/.ssh/id_ed25519_phone.pub to ~/.ssh/authorized_keys
-npx -y heeler-pair@latest
-```
+1. Turn on System Settings -> General -> Sharing -> Remote Login.
+2. Sign in to Tailscale on the Mac and the iPhone with the same account.
+3. Keep Tailscale SSH off. It answers port 22 on the Tailscale address and never reads `~/.ssh/authorized_keys`, so Heeler cannot enroll its key:
 
-Scan the 2-minute QR code in Heeler on iPhone. Confirm the saved host uses Tailscale (`jadens-mac-studio` or `100.84.214.64`), not a LAN IP. No paid unlocks required for initial comparison.
+   ```bash
+   tailscale set --ssh=false
+   ```
+
+   If you reach this Mac through Tailscale SSH, add that machine's public key to `~/.ssh/authorized_keys` first.
+4. In a normal terminal window (at least 60x30):
+
+   ```bash
+   npx -y heeler-pair@latest --address "$(tailscale ip -4)"
+   ```
+
+Keep only the Tailscale address checked, press Enter, then in Heeler open Hosts -> Scan to Pair within 2 minutes. The Mac must be awake to accept connections.
 
 ## 4. Revoke Phone Key
 
@@ -121,6 +129,12 @@ cd ~/projects/dotfiles
 ssh studio true                      # needs SSH already enabled and your key accepted
 hc machine add studio --name studio  # on the laptop
 ```
+
+Pi and Claude lanes run in their live UI, so you can watch and steer them from Heeler's Agents tab or `hc attach`. Each session closes when the task and its background helpers are done (`home/.pi/extensions/run-once.ts`, `home/.local/share/agent-run/claude-run-once.py`). One waiting on a person closes after 10 minutes; `hc kill <name>` stops one now, helpers included.
+
+- Claude runs without a live view in a folder it has not been told to trust. Open `claude` there once to accept.
+- Subagents inside a session have no row of their own. Open the parent to see them (`/subagents-fleet` in Pi).
+- Another machine needs this repo pulled and `~/.dotfiles` in place before it can take these jobs.
 
 Dispatch to another machine:
 

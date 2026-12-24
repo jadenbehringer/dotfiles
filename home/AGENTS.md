@@ -18,9 +18,9 @@
 
 ## Model routing
 
-- Claude Code orchestrates with Opus on high effort by default (Sonnet is fine for lighter orchestration).
-- Delegate bulk subagent work to Pi profiles on OpenCode Go (`pi-vibe`, `pi-ios`, `pi-robotics` by job; `pi-desktop` to use Mac apps and websites by hand).
-- Use in-session Claude subagents (Opus on medium effort) only when Pi is not suitable.
+- Claude Code orchestrates with Opus on medium effort by default (Sonnet is fine for lighter orchestration).
+- Delegate bulk subagent work with `agent-run` to Pi profiles on OpenCode Go (`pi-vibe`, `pi-ios`, `pi-robotics` by job; `pi-desktop` to use Mac apps and websites by hand).
+- When Pi is not suitable, use `agent-run claude "<task>"` (Opus on medium effort). Jobs started with `agent-run` show live in Heeler; in-session Claude subagents do not, so use those only when the work needs this conversation's context.
 - Use Antigravity for Gemini lane work.
 - OpenCode models (Pi, omp) always run at high thinking.
 
