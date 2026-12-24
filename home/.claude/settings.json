@@ -1,10 +1,9 @@
 {
-  "model": "opus",
-  "effortLevel": "medium",
   "env": {
     "CLAUDE_CODE_SUBAGENT_MODEL": "opus",
     "CLAUDE_CODE_SUBAGENT_EFFORT": "medium"
   },
+  "model": "opus",
   "hooks": {
     "SessionStart": [
       {
@@ -23,12 +22,13 @@
     "type": "command",
     "command": "bash \"$HOME/.local/bin/claude-statusline\""
   },
+  "effortLevel": "medium",
   "modelSettings": {
     "claude-opus-5-5": {
       "autoCompactWindow": "auto"
     },
     "claude-opus-5-6": {
-      "effortLevel": "high"
+      "effortLevel": "medium"
     }
   },
   "skipDangerousModePermissionPrompt": true,

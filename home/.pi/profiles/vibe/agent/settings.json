@@ -12,5 +12,11 @@
   },
   "packages": [
     "npm:pi-subagents@0.91.0"
-  ]
+  ],
+  "lastChangelogVersion": "1.11.0",
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-subagents@0.91.0\",\"scope\":\"user\"}": "0.91.0"
+  },
+  "defaultProvider": "opencode-go",
+  "defaultModel": "deepseek-v4.1-flash"
 }
