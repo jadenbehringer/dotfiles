@@ -96,7 +96,8 @@ esac
 if [ -n "$ON" ]; then
   # Resolve binaries and profile folders on the other machine, where the
   # username (and so $HOME) can differ.
-  REMOTE='PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"; exec "$@"'
+  # A non-interactive shell skips .zshrc, so load fnm here: pi needs its node.
+  REMOTE='PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"; command -v fnm >/dev/null && eval "$(fnm env --shell zsh)"; exec "$@"'
   case "$LANE" in
     pi-*)
       REMOTE='export PI_CODING_AGENT_DIR="$HOME/.pi/profiles/'"${LANE#pi-}"'/agent"; '"$REMOTE"

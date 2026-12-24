@@ -8,7 +8,7 @@ Profiles in `flake.nix` are keyed by macOS username (`whoami`), with optional `-
 
 - Desktop (`jaden`): `jaden`, `jaden-full`, `jaden-nozap`, `jaden-full-nozap`
 - Laptop / MacBook Air (`jadenbehringer`): `jadenbehringer`, `jadenbehringer-full`, `jadenbehringer-nozap`, `jadenbehringer-full-nozap`
-- Mac mini: parameterized helper `mkMini` in `flake.nix` and `mini.nix` (activate once the mini's macOS username is confirmed)
+- Mac mini (`jadenbehringer`): `mini`, `mini-nozap`, built from `mini.nix`. Pass the name (`./rebuild.sh mini`), or `rebuild.sh` picks the laptop profile.
 
 All profiles include `configuration.nix`, `auto-update.nix`, and `home.nix` (zsh, git, starship, neovim, wezterm, herdr TUI, `herdr-app`, `herdr-core`, Claude Code, Pi aliases/profiles/pinned extensions, `agy` on `PATH`, `ai-usage`, `claude-statusline`, `AGENTS.md` symlinks). `full.nix` adds desktop/GUI apps and VS Code configs.
 
@@ -90,21 +90,20 @@ Once on the mini:
    tailscale set --ssh   # approve ACL if prompted
    # Or add the Studio/phone public keys to ~/.ssh/authorized_keys
    ```
-2. **Enable `mini` and `mini-nozap` in `flake.nix` on your dev Mac** (replace `<mini-username>` with `whoami`), commit, and push.
-3. **Install Xcode CLT + Determinate Nix, clone dotfiles, and rebuild (safe pass first):**
+2. **Install Xcode CLT + Determinate Nix, clone dotfiles, and rebuild (safe pass first):**
    ```bash
    xcode-select --install
    curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
    mkdir -p ~/projects
-   git clone git@github.com:jadenbehringer/dotfiles.git ~/projects/dotfiles
+   git clone https://github.com/jadenbehringer/dotfiles.git ~/projects/dotfiles
    cd ~/projects/dotfiles
    ./rebuild.sh mini --no-zap   # then ./rebuild.sh mini once confirmed
    ```
-4. **Manual macOS Settings checks:**
+3. **Manual macOS Settings checks:**
    - Screen Sharing: System Settings -> General -> Sharing -> Screen Sharing (only over Tailscale if needed).
    - FileVault: keep enabled; use `fdesetup authrestart` for planned reboots if unattended restart is needed.
    - Start Ollama (`brew services start ollama`) and pull only the models needed from `docs/MINI-MODELS.md`.
-5. **Post-rebuild checks:**
+4. **Post-rebuild checks:**
    ```bash
    pmset -g | grep -E 'sleep|autorestart|womp'
    ollama --version && ollama list
