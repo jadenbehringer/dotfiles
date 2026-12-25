@@ -60,7 +60,7 @@ All profiles include `configuration.nix`, `auto-update.nix`, and `home.nix` (zsh
    alias cc pi-vibe pi-ios pi-robotics pi-desktop
    ai-usage
    ```
-   If running `Herdr.app`, open it once so it attaches to `herdr-core` (`hc`) and loads `~/.config/herdr-app/{settings.json,keys.json,themes/rose-pine-moon-selection.json}` and the `AI Usage` mod.
+   If running `Herdr.app`, open it once so it attaches to `herdr-core` (`hc`) and loads `~/.config/herdr-app/{settings.json,keys.json,themes/rose-pine-moon-selection.json}` and the `AI Usage` mod. Then pick the Glass layout once with `herdr-app do layout.switch --name glass` (or Settings -> Look); the app remembers it.
 
 ## Pulling Updates Later
 

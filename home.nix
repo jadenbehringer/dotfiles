@@ -123,6 +123,9 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr-app/themes/rose-pine-moon-selection.json";
   home.file.".config/herdr-app/mods/ai-usage".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr-app/mods/ai-usage";
+  # "Glass" layout: the stock Herdr GUI with WezTerm's blur, font and colors.
+  home.file.".config/herdr-app/layouts/glass.json".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr-app/layouts/glass.json";
   home.file.".claude/settings.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
   home.file.".local/bin/ai-usage".source =
