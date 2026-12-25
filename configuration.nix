@@ -129,6 +129,11 @@
       "e2fsprogs" # ext2/3/4 tools (Raspberry Pi SD cards)
       "xcodegen"
       "cameroncooke/axe/axe"  # iOS Simulator automation
+      "colima"         # Docker without Docker Desktop (local VFS Files site)
+      "docker"
+      "docker-compose"
+      "rclone"         # VFS Files backups to SharePoint
+      "rustup"         # Rust for the VFS Files desktop app; in /opt/homebrew/opt/rustup/bin
     ];
     casks = [
       "gcloud-cli"
