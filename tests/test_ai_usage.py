@@ -38,11 +38,13 @@ class ChatGPTBudgetTest(unittest.TestCase):
         self.assertIn("dashboard snapshot", line)
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
-    def test_long_and_short_window_reserves_stop_worker_routing(self):
+    def test_no_reserve_is_held_back(self):
         self.record(weekly=80)
-        self.assertIn("KEEP BACK", self.line())
+        self.assertIn("USE LESS", self.line())
+        self.record(weekly=100)
+        self.assertIn("USED UP", self.line())
         self.record(session=80)
-        self.assertIn("KEEP BACK", self.line())
+        self.assertIn("SESSION LOW", self.line())
         self.record(session=100)
         self.assertIn("WAIT", self.line())
 

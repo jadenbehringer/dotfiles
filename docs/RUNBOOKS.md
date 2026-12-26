@@ -152,7 +152,7 @@ ai-usage --record-chatgpt 5h 24 "<session reset ISO timestamp>" \
 ai-usage --plan
 ```
 
-Use `month` instead of `7d` if the dashboard gives a monthly window. Omit windows the dashboard does not show and don't guess figures or treat `UNKNOWN` as headroom. The newer of the manual and Codex readings wins without combining windows; it expires after one hour or when any recorded window resets. `--refresh` does not fetch ChatGPT usage. The Heeler dispatch and native subagent commands are explicit; check the plan or dashboard before launching a worker. The plan keeps the last 20% of recorded windows for fallback orchestration.
+Use `month` instead of `7d` if the dashboard gives a monthly window. Omit windows the dashboard does not show and don't guess figures or treat `UNKNOWN` as headroom. The newer of the manual and Codex readings wins without combining windows; it expires after one hour or when any recorded window resets. `--refresh` does not fetch ChatGPT usage. The Heeler dispatch and native subagent commands are explicit; check the plan or dashboard before launching a worker. Like Gemini, ChatGPT is paced to be used up by its reset, with nothing held back.
 
 ## 8. Hermes jobs and memory
 

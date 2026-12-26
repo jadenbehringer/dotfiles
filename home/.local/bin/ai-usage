@@ -519,14 +519,13 @@ def evaluate_alerts(output: dict[str, Any]) -> list[str]:
 
 # How agent-run names each subscription, the window to use up by its reset, and the
 # shorter windows that can block it before then. Then the percent never handed out
-# (including room for the orchestrators) and the pace: 1 spends evenly, lower
-# saves more for late in the window in case something urgent comes up.
+# (the orchestrator runs on Claude too) and the pace: 1 spends evenly, lower saves
+# more for late in the window in case something urgent comes up.
 BUDGETS = (
     ("claude", "agent-run claude", "seven_day", ("five_hour",), 5.0, 0.8),
     ("antigravity", "agent-run agy", "weekly", ("five_hour",), 0.0, 1.0),
     ("opencode_go", "agent-run pi-vibe", "monthly", ("rolling_5h", "weekly"), 0.0, 1.0),
 )
-CHATGPT_RESERVE = 20.0  # Keep part of every ChatGPT window for fallback orchestration.
 BLOCKED_BELOW = 10.0  # percent left in a shorter window
 LOW_BELOW = 35.0  # percent left, when it is also being used faster than time passes
 SPEND, EASE = 1.1, 0.9  # budget left compared with the target
@@ -565,7 +564,7 @@ def plan(output: dict[str, Any], ref: dt.datetime) -> str:
     # Pace against the longest window actually observed, with no presumed quotas.
     chat_windows = tuple(name for name in reversed(CHATGPT_WINDOWS.values()) if name in chatgpt)
     chat_goal, *chat_caps = chat_windows or ("weekly",)
-    budgets = (*BUDGETS, ("chatgpt", "agent-run pi-sol", chat_goal, chat_caps, CHATGPT_RESERVE, 1.0))
+    budgets = (*BUDGETS, ("chatgpt", "agent-run pi-sol", chat_goal, chat_caps, 0.0, 1.0))
     for lane_name, command, goal, caps, reserve, pace in budgets:
         lane = output["lanes"][lane_name]
         window = left(lane.get(goal), ref) if lane.get("available") else None
@@ -584,7 +583,6 @@ def plan(output: dict[str, Any], ref: dt.datetime) -> str:
         detail = f"{period}: {100 - remaining:.0f}% used (target {100 - target:.0f}%), {100 - time_percent:.0f}% gone, resets in {in_words(time_left)}"
 
         blocked = low = None
-        keep_back = False
         for cap in caps:
             short = left(lane.get(cap), ref)
             if short:
@@ -596,8 +594,6 @@ def plan(output: dict[str, Any], ref: dt.datetime) -> str:
                 time_share = 100.0 * short_time / window_seconds(cap, short[1])
                 if short[0] < BLOCKED_BELOW:
                     blocked = max(blocked or short[1], short[1])
-                elif lane_name == "chatgpt" and short[0] <= reserve:
-                    keep_back = True
                 elif short[0] < min(LOW_BELOW, time_share):
                     low = name
         if lane.get("source") == "codex":
@@ -610,8 +606,6 @@ def plan(output: dict[str, Any], ref: dt.datetime) -> str:
             ratio, verdict = -1.0, "KEEP BACK" if remaining > 0 else "USED UP"
         elif blocked:
             ratio, verdict = 0.0, f"WAIT {in_words((blocked - ref).total_seconds())}"
-        elif keep_back:
-            ratio, verdict = -1.0, "KEEP BACK"
         elif low:
             ratio, verdict = min(ratio, EASE) / 2, f"{low.upper()} LOW"
         elif ratio >= SPEND:

@@ -89,6 +89,8 @@ in
       name = "jadenbehringer";
       email = "jaden.behringer@tamu.edu";
     };
+    # Pi writes a per-machine ID into its settings; .gitattributes keeps it out of commits.
+    settings.filter.pi-settings.clean = "${pkgs.jq}/bin/jq 'del(.deviceId)'";
   };
 
   programs.starship = {
