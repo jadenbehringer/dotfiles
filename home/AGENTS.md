@@ -21,7 +21,7 @@
 - Claude Code orchestrates with Opus on medium effort by default (Sonnet is fine for lighter orchestration).
 - Delegate with `agent-run`, so jobs show live in Heeler. In-session Claude subagents do not, so use those only when the work needs this conversation's context.
 - Pick by difficulty first:
-  - Pi is the default and takes everything not listed below: `agent-run pi-vibe` (DeepSeek), or `pi-ios`, `pi-robotics`, `pi-desktop` (Mac apps and websites by hand) by job. That includes features of any size, UI, research, long documents, code review, ordinary bugs, refactors and tests.
+  - Pi is the default and takes everything not listed below: `agent-run pi-vibe` (Hy4.1 Flash, model ID `hy4-flash`), or `pi-ios`, `pi-robotics`, `pi-desktop` (Mac apps and websites by hand) by job. That includes features of any size, UI, research, long documents, code review, ordinary bugs, refactors and tests.
   - Gemini gets only architecture and really hard bugs: `agent-run agy` (Gemini Helium High). A bug counts as really hard when the cause is unclear after a proper look, or it is a race, memory or cross-system problem.
   - Ultra critical only goes to Claude: `agent-run claude` (Opus on medium effort). Mistakes that are costly and hard to undo: production incidents, payments, auth, migrations or loss of real data, or hard work Gemini has already failed.
 - Then check the budget with `ai-usage --plan` before delegating. It covers the current 5 hour session as well as the week (Claude, Gemini) and month (OpenCode). The aim is to finish each week and month with little left over.

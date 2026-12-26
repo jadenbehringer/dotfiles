@@ -96,16 +96,16 @@ LIVE_RUN_ONCE="$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py"
 
 case "$LANE" in
   pi-vibe)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/vibe/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/vibe/agent" --model opencode-go/hy4-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
     ;;
   pi-ios)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/ios/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/ios/agent" --model opencode-go/hy4-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
     ;;
   pi-robotics)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/robotics/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/robotics/agent" --model opencode-go/hy4-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
     ;;
   pi-desktop)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/desktop/agent" --model opencode-go/deepseek-v4.1-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/desktop/agent" --model opencode-go/hy4-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
     ;;
   claude)
     CMD=(python3 "$LIVE_RUN_ONCE" claude "$CLAUDE_BIN" --model opus --effort medium --permission-mode auto "$TASK")
@@ -130,7 +130,7 @@ if [ -n "$ON" ]; then
   case "$LANE" in
     pi-*)
       REMOTE+='export PI_CODING_AGENT_DIR="$HOME/.pi/profiles/'"${LANE#pi-}"'/agent"; exec pi -e "$HOME/.dotfiles/home/.pi/extensions/approval-guard.ts" -e "$HOME/.dotfiles/home/.pi/extensions/run-once.ts" "$@"'
-      CMD=(--model opencode-go/deepseek-v4.1-flash --thinking high --no-session -- "$TASK")
+      CMD=(--model opencode-go/hy4-flash --thinking high --no-session -- "$TASK")
       ;;
     claude)
       REMOTE+='exec python3 "$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py" claude "$(PATH="/opt/homebrew/bin:$PATH" whence -p claude)" "$@"'

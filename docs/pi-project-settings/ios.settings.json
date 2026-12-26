@@ -1,6 +1,6 @@
 {
   "defaultProvider": "opencode-go",
-  "defaultModel": "deepseek-v4.1-flash",
+  "defaultModel": "hy4-flash",
   "defaultThinkingLevel": "high",
   "packages": [
     "npm:simvyn@2.7.4"

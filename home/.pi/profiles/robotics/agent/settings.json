@@ -1,3 +1,5 @@
 {
+  "defaultProvider": "opencode-go",
+  "defaultModel": "hy4-flash",
   "defaultThinkingLevel": "high"
 }

@@ -18,5 +18,5 @@
     "{\"source\":\"npm:pi-subagents@0.91.0\",\"scope\":\"user\"}": "0.91.0"
   },
   "defaultProvider": "opencode-go",
-  "defaultModel": "deepseek-v4.1-flash"
+  "defaultModel": "hy4-flash"
 }
