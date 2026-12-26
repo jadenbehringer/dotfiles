@@ -81,7 +81,7 @@ export default class AiUsage extends View {
       .child(h_flex().justify_between().items_center()
         .child(div().font_semibold().text_size(12).text_color(t.foreground).child(title))
         .child(div().text_size(10.5).text_color(lane?.available ? (t.accent ?? t.working) : t.dim)
-          .child(lane?.available ? (lane?.cached ? "cached" : "live") : "unavailable")))
+          .child(lane?.available ? (lane.source === "codex" ? fmtReset(lane.age_seconds) + " old" : lane.manual ? "manual" : lane.cached ? "cached" : "live") : "unavailable")))
       .when(Boolean(lane?.available), el => {
         for (const r of rows) {
           if (r) el = el.child(r);
@@ -98,8 +98,10 @@ export default class AiUsage extends View {
     const claude = lanes.claude;
     const agy = lanes.antigravity;
     const go = lanes.opencode_go;
+    const chat = lanes.chatgpt;
 
-    return v_flex().size_full().p(12).gap(10).bg(t.chrome).text_color(t.foreground)
+    return v_flex().id("ai-usage").size_full().overflow_y_scroll().p(12).gap(10)
+      .bg(t.chrome).text_color(t.foreground)
       .child(h_flex().justify_between().items_center()
         .child(div().font_semibold().text_size(13).child("AI Usage"))
         .child(div().id("ai-usage-refresh").px(8).py(3).rounded(4).border_1().border_color(t.border)
@@ -119,6 +121,11 @@ export default class AiUsage extends View {
         this.row(t, "5h", go?.rolling_5h, true),
         this.row(t, "Weekly", go?.weekly, true),
         this.row(t, "Monthly", go?.monthly, true),
+      ]))
+      .child(this.laneCard(t, chat?.source === "codex" ? "Codex" : "ChatGPT", chat, [
+        this.row(t, "5h", chat?.five_hour, true),
+        this.row(t, "Weekly", chat?.weekly, true),
+        this.row(t, "Monthly", chat?.monthly, true),
       ]));
   }
 }

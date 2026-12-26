@@ -2,12 +2,10 @@
 set -euo pipefail
 
 # Dispatch an agent task through herdr-core (hc) with explicit lane wiring.
-# Usage:
-#   agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|claude|agy|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
 
 usage() {
   cat >&2 << 'EOF'
-usage: agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|claude|agy|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
+usage: agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|pi-sol|claude|agy|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
        agent-run wait <job>
        agent-run approve|deny <job> <request> ["note"]
 
@@ -95,17 +93,15 @@ GUARD="$HOME/.dotfiles/home/.pi/extensions/approval-guard.ts"
 LIVE_RUN_ONCE="$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py"
 
 case "$LANE" in
-  pi-vibe)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/vibe/agent" --model opencode-go/hy4-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
-    ;;
-  pi-ios)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/ios/agent" --model opencode-go/hy4-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
-    ;;
-  pi-robotics)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/robotics/agent" --model opencode-go/hy4-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
-    ;;
-  pi-desktop)
-    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/desktop/agent" --model opencode-go/hy4-flash --thinking high --no-session -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
+  pi-vibe|pi-ios|pi-robotics|pi-desktop|pi-sol)
+    PI_PROFILE="${LANE#pi-}"
+    lane_model=opencode-go/hy4-flash
+    if [ "$LANE" = pi-sol ]; then
+      PI_PROFILE=vibe
+      lane_model=openai/gpt-6.2-sol
+    fi
+    PI_ARGS=(--model "$lane_model" --thinking high --no-session)
+    CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/$PI_PROFILE/agent" "${PI_ARGS[@]}" -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
     ;;
   claude)
     CMD=(python3 "$LIVE_RUN_ONCE" claude "$CLAUDE_BIN" --model opus --effort medium --permission-mode auto "$TASK")
@@ -126,17 +122,22 @@ if [ -n "$ON" ]; then
   # Resolve binaries and profile folders on the other machine, where the
   # username (and so $HOME) can differ.
   # A non-interactive shell skips .zshrc, so load fnm here: pi needs its node.
+  # shellcheck disable=SC2016 # Expanded by zsh on the target, not here.
   REMOTE='PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"; command -v fnm >/dev/null && eval "$(fnm env --shell zsh)"; '
   case "$LANE" in
     pi-*)
-      REMOTE+='export PI_CODING_AGENT_DIR="$HOME/.pi/profiles/'"${LANE#pi-}"'/agent"; exec pi -e "$HOME/.dotfiles/home/.pi/extensions/approval-guard.ts" -e "$HOME/.dotfiles/home/.pi/extensions/run-once.ts" "$@"'
-      CMD=(--model opencode-go/hy4-flash --thinking high --no-session -- "$TASK")
+      if [ "$LANE" = pi-sol ]; then REMOTE+="unset OPENAI_API_KEY; "; fi
+      # shellcheck disable=SC2016
+      REMOTE+='profile="$1"; shift; exec pi --agent-dir "$HOME/.pi/profiles/$profile/agent" -e "$HOME/.dotfiles/home/.pi/extensions/approval-guard.ts" -e "$HOME/.dotfiles/home/.pi/extensions/run-once.ts" "$@"'
+      CMD=("$PI_PROFILE" "${PI_ARGS[@]}" -- "$TASK")
       ;;
     claude)
+      # shellcheck disable=SC2016
       REMOTE+='exec python3 "$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py" claude "$(PATH="/opt/homebrew/bin:$PATH" whence -p claude)" "$@"'
       CMD=(--model opus --effort medium --permission-mode auto "$TASK")
       ;;
     agy)
+      # shellcheck disable=SC2016
       REMOTE+='exec python3 "$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py" agy "$(PATH="$PATH:$HOME/.gemini/bin" whence -p agy)" "$@"'
       CMD=(--model gemini-helium-high --dangerously-skip-permissions "$TASK")
       ;;
@@ -145,7 +146,11 @@ if [ -n "$ON" ]; then
   CMD=(/bin/zsh -lc "$REMOTE" agent-run "${CMD[@]}")
 fi
 # Marks the job for approval.py, which passes risky commands up to the caller.
-CMD=(env AGENT_RUN_JOB=1 "${CMD[@]}")
+# Do not use an ambient pay-as-you-go key for the subscription lanes.
+case "$LANE" in
+  pi-sol) CMD=(env -u OPENAI_API_KEY AGENT_RUN_JOB=1 "${CMD[@]}") ;;
+  *) CMD=(env AGENT_RUN_JOB=1 "${CMD[@]}") ;;
+esac
 
 SPAWN_JSON="$("$HC" "${HC_ARGS[@]}" -- "${CMD[@]}")"
 ADDR="$(printf '%s' "$SPAWN_JSON" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("address") or "")')"

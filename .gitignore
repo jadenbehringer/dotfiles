@@ -11,3 +11,6 @@ home/.config/herdr/session-snapshots/
 .DS_Store
 result
 result-*
+
+# Python bytecode
+__pycache__/

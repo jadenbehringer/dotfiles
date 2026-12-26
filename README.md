@@ -50,6 +50,7 @@ All profiles include `configuration.nix`, `auto-update.nix`, and `home.nix` (zsh
    - OpenCode Go for Pi and `ai-usage`:
      - Run `pi-vibe` and `/login opencode-go` (repeat for `pi-ios` and `pi-robotics`; `pi-desktop` shares the `pi-vibe` login, or place `auth.json` mode `0600` in each `~/.pi/profiles/<name>/agent/`).
      - Create `~/.config/ai-setup/opencode-go.env` (mode `0600`) containing `export OPENCODE_GO_API_KEY='...'`.
+   - ChatGPT for GPT-6.2 Sol: in `pi-vibe`, run `/login openai` and choose **Sign in with ChatGPT**, not the API key or Codex options. The `sol` subagent and `agent-run pi-sol` share this sign-in. For orchestration, install Codex with `npm install -g @openai/codex` (not managed by Homebrew here), then use `codex login` and `codex-sol`. See the [routing and quota runbook](docs/RUNBOOKS.md#chatgpt-sol-and-claude-fallback).
 
 6. **Post-rebuild checks (open a fresh terminal first):**
    ```bash
@@ -58,6 +59,7 @@ All profiles include `configuration.nix`, `auto-update.nix`, and `home.nix` (zsh
    pi --version
    hc --version && hc ls
    alias cc pi-vibe pi-ios pi-robotics pi-desktop
+   codex-sol --version
    ai-usage
    ```
    If running `Herdr.app`, open it once so it attaches to `herdr-core` (`hc`) and loads `~/.config/herdr-app/{settings.json,keys.json,themes/rose-pine-moon-selection.json}` and the `AI Usage` mod. Then pick the Glass layout once with `herdr-app do layout.switch --name glass` (or Settings -> Look); the app remembers it.

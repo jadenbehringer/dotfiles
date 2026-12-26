@@ -1,0 +1,3 @@
+#!/bin/sh
+unset OPENAI_API_KEY
+exec codex --model gpt-6.2-sol -c 'model_reasoning_effort="high"' "$@"

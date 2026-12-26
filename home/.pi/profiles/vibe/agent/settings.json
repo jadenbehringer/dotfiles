@@ -1,6 +1,8 @@
 {
   "defaultThinkingLevel": "high",
   "subagents": {
+    "defaultModel": "opencode-go/hy4-flash",
+    "defaultThinking": "high",
     "agentOverrides": {
       "scout": {
         "thinking": "high"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Usage broker v1 for Claude Pro, Antigravity (Gemini), and OpenCode Go.
+"""Usage broker for Claude Pro, Antigravity (Gemini), OpenCode Go, and ChatGPT.
 
 Returns cached JSON summarizing remaining quota and reset times without
 polling aggressively or exposing secrets.
@@ -22,6 +22,9 @@ from typing import Any
 
 DEFAULT_TTL_SECONDS = 180
 OPENCODE_GO_USAGE_URL = "https://opencode.ai/zen/go/v1/usage"
+CHATGPT_USAGE_URL = "https://chatgpt.com/settings/usage"
+CHATGPT_WINDOWS = {"5h": "five_hour", "7d": "weekly", "month": "monthly"}
+CHATGPT_MAX_AGE_SECONDS = 3600
 
 
 def now_utc() -> dt.datetime:
@@ -39,7 +42,10 @@ def parse_iso_or_epoch(value: Any) -> dt.datetime | None:
         ts = float(value)
         if ts > 1e12:
             ts /= 1000.0
-        return dt.datetime.fromtimestamp(ts, tz=dt.timezone.utc)
+        try:
+            return dt.datetime.fromtimestamp(ts, tz=dt.timezone.utc)
+        except (ValueError, OverflowError, OSError):
+            return None
     if isinstance(value, str):
         s = value.strip()
         if not s:
@@ -391,6 +397,100 @@ def collect_opencode_go(cache_file: Path, ttl_seconds: int, force: bool, ref: dt
     return result
 
 
+def record_chatgpt(path: Path, entries: list[list[str]], ref: dt.datetime) -> None:
+    """Replace the entire dashboard snapshot; never mix observations from different times."""
+    windows = {}
+    for label, percent, resets_at in entries:
+        if label not in CHATGPT_WINDOWS:
+            raise ValueError("ChatGPT window must be 5h, 7d, or month")
+        name = CHATGPT_WINDOWS[label]
+        if name in windows:
+            raise ValueError(f"duplicate ChatGPT window: {label}")
+        used = float(percent)
+        if not 0 <= used <= 100:
+            raise ValueError("ChatGPT used percent must be between 0 and 100")
+        reset = dt.datetime.fromisoformat(resets_at.replace("Z", "+00:00"))
+        if reset.tzinfo is None or reset <= ref:
+            raise ValueError("ChatGPT reset must be a future ISO 8601 timestamp with a time zone")
+        windows[name] = {"used_percent": used, "resets_at": iso_utc(reset)}
+    write_json_atomic(path, {"updated_at": iso_utc(ref), "windows": windows})
+
+
+def codex_snapshot(sessions: Path, ref: dt.datetime) -> dict[str, Any]:
+    """Read only recent rollout tails. Never copy prompts or credentials into the broker."""
+    newest = ref - dt.timedelta(seconds=CHATGPT_MAX_AGE_SECONDS)
+    snapshot = {}
+    for path in sessions.glob("*/*/*/rollout-*.jsonl"):
+        try:
+            if path.stat().st_mtime < newest.timestamp():
+                continue
+            with path.open("rb") as stream:
+                stream.seek(max(0, stream.seek(0, os.SEEK_END) - 512 * 1024))
+                lines = stream.read().splitlines()
+        except OSError:
+            continue
+        for raw in reversed(lines):
+            if b'"rate_limits"' not in raw:
+                continue
+            try:
+                event = json.loads(raw)
+                payload = event["payload"]
+                if event["type"] != "event_msg" or payload["type"] != "token_count":
+                    continue
+                limits = payload["rate_limits"]
+                if limits["limit_id"] != "codex":
+                    continue
+                stamp = parse_iso_or_epoch(event["timestamp"])
+                if not stamp or not newest < stamp <= ref:
+                    continue
+                windows = {}
+                for key in ("primary", "secondary"):
+                    win = limits[key]
+                    name = {300: "five_hour", 10080: "weekly"}[win["window_minutes"]]
+                    windows[name] = {"used_percent": win["used_percent"], "resets_at": win["resets_at"]}
+                if len(windows) == 2:
+                    newest = stamp
+                    snapshot = {"updated_at": stamp.isoformat(), "windows": windows}
+                    break
+            except (ValueError, TypeError, KeyError, OverflowError, OSError):
+                continue
+    return snapshot
+
+
+def collect_chatgpt(path: Path, ref: dt.datetime, sessions: Path | None = None) -> dict[str, Any]:
+    result: dict[str, Any] = {"available": False, "manual": True, "source": CHATGPT_USAGE_URL}
+    snapshot = read_json(path) or {}
+    if sessions is not None:
+        codex = codex_snapshot(sessions, ref)
+        manual_time = parse_iso_or_epoch(snapshot.get("updated_at"))
+        if codex and (not manual_time or manual_time > ref or manual_time <= parse_iso_or_epoch(codex["updated_at"])):
+            snapshot = codex
+            result.update(manual=False, source="codex", cached=True)
+    updated = parse_iso_or_epoch(snapshot.get("updated_at"))
+    windows = snapshot.get("windows")
+    if updated is None or not isinstance(windows, dict) or not windows:
+        return {**result, "reason": "no recent Codex or dashboard data"}
+    age = int((ref - updated).total_seconds())
+    if not 0 <= age < CHATGPT_MAX_AGE_SECONDS:
+        return {**result, "reason": "dashboard snapshot is stale; check ChatGPT Usage again"}
+    for name, win in windows.items():
+        if name not in CHATGPT_WINDOWS.values() or not isinstance(win, dict):
+            return {**result, "reason": "invalid usage snapshot"}
+        used = win.get("used_percent")
+        reset = parse_iso_or_epoch(win.get("resets_at"))
+        if type(used) not in (int, float) or not 0 <= used <= 100 or reset is None:
+            return {**result, "reason": "invalid usage snapshot"}
+        if reset <= ref:
+            return {**result, "reason": "quota window reset, refresh usage"}
+        result[name] = {
+            "used_percent": used,
+            "remaining_percent": 100 - used,
+            "resets_at": iso_utc(reset),
+            "resets_in_seconds": resets_in_seconds(reset, ref),
+        }
+    return {**result, "available": True, "updated_at": iso_utc(updated), "age_seconds": age}
+
+
 def evaluate_alerts(output: dict[str, Any]) -> list[str]:
     alerts: list[str] = []
     lanes = output.get("lanes", {})
@@ -419,13 +519,14 @@ def evaluate_alerts(output: dict[str, Any]) -> list[str]:
 
 # How agent-run names each subscription, the window to use up by its reset, and the
 # shorter windows that can block it before then. Then the percent never handed out
-# (the orchestrator runs on Claude too) and the pace: 1 spends evenly, lower saves
-# more for late in the window in case something urgent comes up.
+# (including room for the orchestrators) and the pace: 1 spends evenly, lower
+# saves more for late in the window in case something urgent comes up.
 BUDGETS = (
     ("claude", "agent-run claude", "seven_day", ("five_hour",), 5.0, 0.8),
     ("antigravity", "agent-run agy", "weekly", ("five_hour",), 0.0, 1.0),
-    ("opencode_go", "agent-run pi-*", "monthly", ("rolling_5h", "weekly"), 0.0, 1.0),
+    ("opencode_go", "agent-run pi-vibe", "monthly", ("rolling_5h", "weekly"), 0.0, 1.0),
 )
+CHATGPT_RESERVE = 20.0  # Keep part of every ChatGPT window for fallback orchestration.
 BLOCKED_BELOW = 10.0  # percent left in a shorter window
 LOW_BELOW = 35.0  # percent left, when it is also being used faster than time passes
 SPEND, EASE = 1.1, 0.9  # budget left compared with the target
@@ -460,7 +561,12 @@ def in_words(seconds: float) -> str:
 def plan(output: dict[str, Any], ref: dt.datetime) -> str:
     """Which subscription to lean on now to use each one up by its reset."""
     rows: list[tuple[float, str]] = []
-    for lane_name, command, goal, caps, reserve, pace in BUDGETS:
+    chatgpt = output["lanes"]["chatgpt"]
+    # Pace against the longest window actually observed, with no presumed quotas.
+    chat_windows = tuple(name for name in reversed(CHATGPT_WINDOWS.values()) if name in chatgpt)
+    chat_goal, *chat_caps = chat_windows or ("weekly",)
+    budgets = (*BUDGETS, ("chatgpt", "agent-run pi-sol", chat_goal, chat_caps, CHATGPT_RESERVE, 1.0))
+    for lane_name, command, goal, caps, reserve, pace in budgets:
         lane = output["lanes"][lane_name]
         window = left(lane.get(goal), ref) if lane.get("available") else None
         if window is None:
@@ -471,13 +577,14 @@ def plan(output: dict[str, Any], ref: dt.datetime) -> str:
         time_left = (reset - ref).total_seconds()
         if time_left <= 0:
             time_left = length
-        time_percent = max(100.0 * time_left / length, 0.5)
+        time_percent = min(max(100.0 * time_left / length, 0.5), 100.0)
         target = reserve + (100.0 - reserve) * (time_percent / 100.0) ** pace
         ratio = max(remaining - reserve, 0.0) / (target - reserve)
-        period = "month" if goal == "monthly" else "week"
+        period = {"monthly": "month", "five_hour": "session"}.get(goal, "week")
         detail = f"{period}: {100 - remaining:.0f}% used (target {100 - target:.0f}%), {100 - time_percent:.0f}% gone, resets in {in_words(time_left)}"
 
         blocked = low = None
+        keep_back = False
         for cap in caps:
             short = left(lane.get(cap), ref)
             if short:
@@ -489,15 +596,22 @@ def plan(output: dict[str, Any], ref: dt.datetime) -> str:
                 time_share = 100.0 * short_time / window_seconds(cap, short[1])
                 if short[0] < BLOCKED_BELOW:
                     blocked = max(blocked or short[1], short[1])
+                elif lane_name == "chatgpt" and short[0] <= reserve:
+                    keep_back = True
                 elif short[0] < min(LOW_BELOW, time_share):
                     low = name
-        if lane.get("stale"):
-            detail += f"; figures {in_words(lane.get('age_seconds') or 0)} old"
+        if lane.get("source") == "codex":
+            detail += f"; Codex {in_words(lane['age_seconds'])} old"
+        elif lane.get("stale") or lane.get("manual"):
+            label = "dashboard snapshot" if lane.get("manual") else "figures"
+            detail += f"; {label} {in_words(lane.get('age_seconds') or 0)} old"
 
         if remaining <= reserve:
             ratio, verdict = -1.0, "KEEP BACK" if remaining > 0 else "USED UP"
         elif blocked:
             ratio, verdict = 0.0, f"WAIT {in_words((blocked - ref).total_seconds())}"
+        elif keep_back:
+            ratio, verdict = -1.0, "KEEP BACK"
         elif low:
             ratio, verdict = min(ratio, EASE) / 2, f"{low.upper()} LOW"
         elif ratio >= SPEND:
@@ -524,12 +638,25 @@ def main() -> int:
     parser.add_argument(
         "--plan",
         action="store_true",
-        help="Say which subscription to lean on now to use each one up by its weekly or monthly reset",
+        help="Say which subscription to lean on now based on headroom and time until reset",
+    )
+    parser.add_argument(
+        "--record-chatgpt", action="append", nargs=3, metavar=("WINDOW", "USED_PERCENT", "RESETS_AT"),
+        help="record a ChatGPT Usage dashboard snapshot (5h, 7d, or month; repeat for each visible window; ISO 8601 reset)",
     )
     args = parser.parse_args()
 
     ref = now_utc()
     cache_dir = Path(os.environ.get("AI_USAGE_CACHE_DIR", str(Path.home() / ".cache" / "ai-usage")))
+    chatgpt_cache = cache_dir / "chatgpt.json"
+    if args.record_chatgpt:
+        try:
+            record_chatgpt(chatgpt_cache, args.record_chatgpt, ref)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        print("Recorded ChatGPT Usage snapshot (valid for up to one hour).")
+        return 0
+    codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     claude_cache = Path(os.environ.get("CLAUDE_RATE_LIMITS_CACHE", str(cache_dir / "claude-rate-limits.json")))
 
     output = {
@@ -540,6 +667,7 @@ def main() -> int:
             "claude": collect_claude(claude_cache, max(args.max_age * 5, 900), ref),
             "antigravity": collect_antigravity(cache_dir / "antigravity.json", args.max_age, args.refresh, ref),
             "opencode_go": collect_opencode_go(cache_dir / "opencode-go.json", args.max_age, args.refresh, ref),
+            "chatgpt": collect_chatgpt(chatgpt_cache, ref, codex_home / "sessions"),
         },
     }
 

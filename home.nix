@@ -125,6 +125,8 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr-app/layouts/glass.json";
   home.file.".claude/settings.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
+  home.file.".local/bin/codex-sol".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/codex-sol";
   home.file.".local/bin/ai-usage".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/ai-usage";
   home.file.".local/bin/claude-statusline".source =
@@ -205,10 +207,15 @@ in
     pi="$HOME/.local/bin/pi"
     if [ -x "$pi" ]; then
       export PATH="/opt/homebrew/bin:$HOME/.local/share/fnm/aliases/default/bin:$PATH"
-      PI_CODING_AGENT_DIR="$HOME/.pi/profiles/vibe/agent" "$pi" list 2>/dev/null | grep -q "pi-subagents@0.91.0" || \
-        run env PATH="$PATH" PI_CODING_AGENT_DIR="$HOME/.pi/profiles/vibe/agent" "$pi" install npm:pi-subagents@0.91.0
-      PI_CODING_AGENT_DIR="$HOME/.pi/profiles/ios/agent" "$pi" list 2>/dev/null | grep -q "simvyn@2.7.4" || \
-        run env PATH="$PATH" PI_CODING_AGENT_DIR="$HOME/.pi/profiles/ios/agent" "$pi" install npm:simvyn@2.7.4
+      # pi list reports the declared packages even before they are installed.
+      install_pi_package() {
+        local dir="$HOME/.pi/profiles/$1/agent" package="$2" version="$3"
+        ${pkgs.jq}/bin/jq -e --arg version "$version" '.version == $version' \
+          "$dir/npm/node_modules/$package/package.json" >/dev/null 2>&1 || \
+          run env PATH="$PATH" PI_CODING_AGENT_DIR="$dir" "$pi" install "npm:$package@$version"
+      }
+      install_pi_package vibe pi-subagents 0.91.0
+      install_pi_package ios simvyn 2.7.4
     fi
   '';
 
@@ -229,6 +236,9 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
   home.file.".pi/profiles/desktop/agent/AGENTS.md".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+
+  home.file.".pi/profiles/vibe/agent/agents/sol.md".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/agents/sol.md";
 
   # pi-desktop: computer use through ~/.local/bin/desk, with the vibe sign-in.
   home.file.".pi/profiles/desktop/agent/APPEND_SYSTEM.md".source =
