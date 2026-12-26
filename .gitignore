@@ -11,6 +11,3 @@ home/.config/herdr/session-snapshots/
 .DS_Store
 result
 result-*
-
-# omp config locks (empty, created next to config.yml at runtime)
-home/.omp/**/config.yml.lock

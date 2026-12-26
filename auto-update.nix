@@ -14,7 +14,6 @@ let
   # client and server; use `herdr update`. GUI apps update themselves.
   tools = {
     claude = "claude-code@latest";
-    omp = "can1357/tap/omp";
     gh = "gh";
     uv = "uv";
     uvx = "uv";
@@ -90,7 +89,7 @@ in
     _brew_auto_update() {
       local token package at_command=1
       local -a fresh
-      # $3 is the command line with aliases (cc, omp-opus, ...) expanded.
+      # $3 is the command line with aliases (cc, ...) expanded.
       for token in ''${(z)3}; do
         case $token in
           '&&'|'||'|'|'|'|&'|';'|'&'|'('|'{') at_command=1; continue ;;

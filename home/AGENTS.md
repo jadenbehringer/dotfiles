@@ -31,7 +31,7 @@
   - Do not move work up to Claude just because it has room, unless it says `USE MORE`. Never move ultra critical work down: hold it and tell the user when Claude resets. Never invent work to use budget up.
 - If a job comes back wrong twice, move it up a level instead of retrying.
 - Jobs run without permission prompts. A risky command (push or merge to `main`, deploy, migration, publish, infrastructure or secret change) pauses the job and `agent-run` exits with code 3, showing the command. You decide: `agent-run approve` it if the user's request calls for it and the target is right, otherwise `agent-run deny` it with a reason. Jobs should work and push on a branch or worktree, so expect to deny pushes to `main` unless the user asked for one. Ask the user only if you cannot tell. For `--bg` jobs, run `agent-run wait <job>` to receive these; unanswered ones are refused after 15 minutes.
-- OpenCode models (Pi, omp) always run at high thinking.
+- OpenCode models (Pi) always run at high thinking.
 
 ## Maintaining this file
 

@@ -93,7 +93,6 @@
     onActivation.autoUpdate = true;
     onActivation.extraFlags = [ "--force" ];
     taps = [
-      "can1357/tap"    # omp
       "supabase/tap"
       "heroku/brew"
       "cameroncooke/axe"
@@ -111,7 +110,6 @@
       "tmux"
       "tree"
       "watchman"
-      "can1357/tap/omp"
       "supabase/tap/supabase"
       "firebase-cli"
       "eas-cli"  # Expo builds

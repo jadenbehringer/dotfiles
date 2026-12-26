@@ -105,20 +105,7 @@ curl -fsSL https://releases.herdr.dev/core/install.sh | sh
 hc --version
 ```
 
-## 7. Restore `omp` Auth Backup
-
-Latest backup dir: `~/.local/state/ai-setup-backups/omp-auth-20261223-140356` (mode `0600`).
-
-```bash
-BACKUP=~/.local/state/ai-setup-backups/omp-auth-20261223-140356
-cp "$BACKUP/default-agent.db" ~/.omp/agent/agent.db
-chmod 600 ~/.omp/agent/agent.db
-rm -f ~/.omp/agent/agent.db-wal ~/.omp/agent/agent.db-shm
-```
-
-Same pattern for `spark-agent.db` -> `~/.omp/profiles/spark/agent/agent.db` if needed. Remember restoring `default-agent.db` re-enables the removed `anthropic` and `google-antigravity` OAuth entries.
-
-## 8. Machine mesh (studio, air, mini)
+## 7. Machine mesh (studio, air, mini)
 
 The Studio is the hub. Other machines send work to it.
 
@@ -150,6 +137,6 @@ Studio first on the laptop: `export AGENT_RUN_ON=studio` in the laptop shell. Us
 
 Add named memory to a task: `agent-run claude "..." --project agent-system` (needs `~/projects/agent-memory-vault`).
 
-## 9. Hermes jobs and memory
+## 8. Hermes jobs and memory
 
 Jobs live in the private vault repo, so they need no rebuild: see `~/projects/agent-memory-vault/README.md`.

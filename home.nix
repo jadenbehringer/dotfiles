@@ -75,9 +75,6 @@ in
       walk = "sudo pmset -b disablesleep 1";    # stay awake on battery (lid closed)
       arrive = "sudo pmset -b disablesleep 0";  # undo walk
       work = "caffeinate -is tmux new -A -s work";
-      omp-opus = "omp --profile opus";
-      omp-kimi = "omp --profile kimi";
-      omp-spark = "omp --profile spark";
       pi-vibe = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/vibe/agent pi";
       pi-ios = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/ios/agent pi";
       pi-robotics = "PI_CODING_AGENT_DIR=$HOME/.pi/profiles/robotics/agent pi";
@@ -139,17 +136,7 @@ in
   home.file.".local/bin/desk".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/desk";
 
-  # omp: only the config files; ~/.omp also holds dbs, sessions, and auth.
-  home.file.".omp/agent/config.yml".source =
-    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.omp/agent/config.yml";
-  home.file.".omp/profiles/opus/agent/config.yml".source =
-    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.omp/profiles/opus/agent/config.yml";
-  home.file.".omp/profiles/kimi/agent/config.yml".source =
-    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.omp/profiles/kimi/agent/config.yml";
-  home.file.".omp/profiles/spark/agent/config.yml".source =
-    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.omp/profiles/spark/agent/config.yml";
-
-  # herdr agent-state integrations (lets herdr see when Claude/omp is working,
+  # herdr agent-state integration (lets herdr see when Claude is working,
   # idle, or waiting on you). herdr owns and upgrades these scripts, so they are
   # installed from the herdr binary on every rebuild rather than kept in this repo.
   # The Claude hook is installed into a scratch config dir: installing into
@@ -164,7 +151,6 @@ in
       run mkdir -p "$HOME/.claude/hooks"
       run install -m 755 "$tmp/hooks/herdr-agent-state.sh" "$HOME/.claude/hooks/herdr-agent-state.sh"
       rm -rf "$tmp"
-      run "$herdr" integration install omp
     fi
   '';
 
@@ -225,15 +211,6 @@ in
         run env PATH="$PATH" PI_CODING_AGENT_DIR="$HOME/.pi/profiles/ios/agent" "$pi" install npm:simvyn@2.7.4
     fi
   '';
-
-  # omp profiles each have their own agent dir and only discover extensions
-  # there, so point them at the herdr extension installed for the default profile.
-  home.file.".omp/profiles/opus/agent/extensions/herdr-omp-agent-state.ts".source =
-    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.omp/agent/extensions/herdr-omp-agent-state.ts";
-  home.file.".omp/profiles/kimi/agent/extensions/herdr-omp-agent-state.ts".source =
-    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.omp/agent/extensions/herdr-omp-agent-state.ts";
-  home.file.".omp/profiles/spark/agent/extensions/herdr-omp-agent-state.ts".source =
-    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.omp/agent/extensions/herdr-omp-agent-state.ts";
 
   # One agent instruction file shared across harnesses.
   home.file.".claude/CLAUDE.md".source =
