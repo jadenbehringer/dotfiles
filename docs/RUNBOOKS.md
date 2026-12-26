@@ -141,7 +141,7 @@ Add named memory to a task: `agent-run claude "..." --project agent-system` (nee
 
 On each machine that runs Sol, use `/login openai` in `pi-vibe` and choose **Sign in with ChatGPT**. Do not store a pay-as-you-go key under `openai` for this setup. Check worker access with `pi --agent-dir ~/.pi/profiles/vibe/agent auth check --provider openai --json`. Expect ready with OAuth. If refresh fails, check connectivity and sign in again if needed.
 
-- Run `codex login` with ChatGPT, then `codex-sol` for GPT-6.2 Sol high orchestration. Bring the goal, decisions, worktrees, live job addresses and remaining checks into the new session. Plain `codex` keeps its usual model.
+- Run `codex login` with ChatGPT, then `codex-sol` for GPT-6.2 Sol high orchestration. Bring the goal, decisions, worktrees, live job addresses and remaining checks into the new session. Like `cc`, it runs without prompts or a sandbox; the workers it starts still pause on risky commands. Plain `codex` keeps its usual model and prompts.
 - Run `agent-run pi-sol "<bounded hard task>"` for a Heeler worker or `/run sol "<bounded hard task>"` inside `pi-vibe`. Ordinary workers use OpenCode Go at high thinking.
 
 `ai-usage --plan` and the sidebar use the latest five-hour and weekly Codex limits from local session logs under `$CODEX_HOME/sessions` (default `~/.codex/sessions`). The reading updates with Codex activity. It is a budgeting signal for Pi, whose separate OAuth connection may have different limits. No transcript is sent. For a manual reading use the [ChatGPT Usage dashboard](https://chatgpt.com/settings/usage). If it shows usage percentages and reset times, record the visible windows together (percent **used**, not left, and actual reset time with time zone):

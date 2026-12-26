@@ -1,3 +1,4 @@
 #!/bin/sh
 unset OPENAI_API_KEY
-exec codex --model gpt-6.2-sol -c 'model_reasoning_effort="high"' "$@"
+# No prompts or sandbox, like the cc alias. Workers still pause on risky commands (agent-run).
+exec codex --dangerously-bypass-approvals-and-sandbox --model gpt-6.2-sol -c 'model_reasoning_effort="high"' "$@"
