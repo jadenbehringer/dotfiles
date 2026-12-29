@@ -37,12 +37,34 @@ CLAUDE_SETTINGS = {
     "autoMode": {
         "allow": [
             "$defaults",
-            "Git and files in the working repository: force pushes, history rewrites, git reset --hard, git clean,"
-            " and deleting files are ordinary here. Jobs run in worktrees, so this is recoverable.",
+            ("Git and files in the working repository: force pushes, history rewrites, git reset --hard, git clean,"
+             " and deleting files are ordinary here. Jobs run in worktrees, so this is recoverable."),
         ]
     },
 }
 EVENTS = ("UserPromptSubmit", "Stop", "StopFailure")
+
+
+def select_claude(binary):
+    """Choose on the machine running the job, before checking folder trust."""
+    account = os.environ.get("AGENT_RUN_CLAUDE_ACCOUNT", "auto")
+    if account == "auto":
+        result = subprocess.run([Path.home() / ".local/bin/ai-usage", "--claude-account"],
+                                stdout=subprocess.PIPE, text=True, check=False)
+        if result.returncode:
+            sys.exit(result.returncode)
+        account = result.stdout.strip()
+    if account == "2":
+        os.environ["CLAUDE_CONFIG_DIR"] = str(Path.home() / ".claude-2")
+        os.environ.pop("CLAUDE_RATE_LIMITS_CACHE", None)
+    elif account == "1":
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+    else:
+        sys.exit("[agent-run] Invalid Claude account")
+    print(f"[agent-run] Claude {account}", flush=True)
+    if subprocess.run([binary, "auth", "status"], stdout=subprocess.DEVNULL, check=False).returncode:
+        command = "claude2" if account == "2" else "claude"
+        sys.exit(f"[agent-run] Sign in with {command} auth login")
 
 
 def trusted_folders(agent):
@@ -50,7 +72,8 @@ def trusted_folders(agent):
     try:
         if agent == "agy":
             return json.loads((AGY_HOME / "settings.json").read_text())["trustedWorkspaces"]
-        projects = json.loads((Path.home() / ".claude.json").read_text())["projects"]
+        config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()) / ".claude.json"
+        projects = json.loads(config.read_text())["projects"]
         return [path for path, project in projects.items() if project.get("hasTrustDialogAccepted")]
     except (OSError, ValueError, KeyError):
         return []
@@ -61,7 +84,7 @@ def hc(command, *args):
     binary = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
     terminal = os.environ.get("HC_TERMINAL_ID", "")
     try:
-        return subprocess.run([binary, command, terminal, *args], capture_output=True, text=True, timeout=5).stdout
+        return subprocess.run([binary, command, terminal, *args], capture_output=True, text=True, timeout=5, check=False).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
 
@@ -103,7 +126,7 @@ def install_agy_guard():
 
 
 def descendants(root):
-    out = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout
+    out = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
     children = {}
     for line in out.splitlines():
         pid, ppid = map(int, line.split())
@@ -208,6 +231,8 @@ def agy_answer(options):
 
 def main():
     agent, binary, *options, task = sys.argv[1:]
+    if agent == "claude":
+        select_claude(binary)
     prompt = ["--", task] if agent == "claude" else ["-i", task]
     folder, accepted = Path.cwd().resolve(), trusted_folders(agent)
     live = any(str(path) in accepted for path in (folder, *folder.parents))
@@ -237,7 +262,9 @@ def main():
 
     signal.signal(signal.SIGTTOU, signal.SIG_IGN)
     # Own process group in the foreground, as a shell would start it.
-    child = subprocess.Popen([binary, *options, *prompt], preexec_fn=os.setpgrp)
+    # macOS also ships Python 3.9, before Popen supported process_group.
+    group = {"process_group": 0} if sys.version_info >= (3, 11) else {"preexec_fn": os.setpgrp}
+    child = subprocess.Popen([binary, *options, *prompt], **group)
     os.tcsetpgrp(0, child.pid)
     for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, stop)

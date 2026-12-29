@@ -1,0 +1,4 @@
+#!/bin/sh
+unset GEMINI_API_KEY GOOGLE_API_KEY
+# No prompts, like the cc alias and codex-sol. Workers still pause on risky commands (agent-run).
+exec agy --dangerously-skip-permissions --model gemini-helium-high "$@"

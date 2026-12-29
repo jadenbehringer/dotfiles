@@ -18,7 +18,7 @@
 
 ## Model routing
 
-- Claude Code orchestrates with Opus on medium effort by default (Sonnet is fine for lighter orchestration). For Sol orchestration or when Claude is unavailable, hand off the goal, decisions, worktrees, live jobs, and remaining checks to `codex-sol` (GPT-6.2 Sol, high). This is a fresh session, not a Claude transcript import.
+- Claude Code orchestrates with Opus on medium effort by default (Sonnet is fine for lighter orchestration). When Claude is unavailable, hand off the goal, decisions, worktrees, live jobs, and remaining checks to `codex-sol` (GPT-6.2 Sol, high) or `agy-helium` (Gemini Helium High), whichever has more headroom. This is a fresh session, not a Claude transcript import.
 - As a Pi worker, complete the assigned task, verify it, and report evidence and remaining risks. Do not delegate further or switch models.
 - As orchestrator, delegate with `agent-run` so jobs show live in Heeler. Use the native Pi `sol` subagent or an in-session Claude subagent only when the task benefits from staying in the current session.
 - Pick by difficulty first:
@@ -31,6 +31,7 @@
   - If OpenCode or Gemini is out, use the next suitable lane with room. If none has room, wait for the earliest reset or use Claude only if the work cannot wait. Move work up a tier if it comes back wrong twice rather than retrying again.
 - Jobs run without permission prompts. A risky command (push or merge to `main`, deploy, migration, publish, infrastructure or secret change) pauses the job and `agent-run` exits with code 3, showing the command. You decide: `agent-run approve` it if the user's request calls for it and the target is right, otherwise `agent-run deny` it with a reason. Jobs should work and push on a branch or worktree, so expect to deny pushes to `main` unless the user asked for one. Ask the user only if you cannot tell. For `--bg` jobs, run `agent-run wait <job>` to receive these; unanswered ones are refused after 15 minutes.
 - OpenCode models (Pi) always run at high thinking.
+- On OpenCode use only `hy4-flash` or DeepSeek flash (`deepseek-v4.1-flash`, `deepseek-v4.1-flash-fast`), also for tests, judges and comparisons. Never Kimi, GLM, GPT, MiniMax or other models there: they are expensive. Pi blocks them; do not work around it. Give any job that makes many model calls a small call limit.
 
 ## Maintaining this file
 

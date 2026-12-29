@@ -81,7 +81,7 @@ export default class AiUsage extends View {
       .child(h_flex().justify_between().items_center()
         .child(div().font_semibold().text_size(12).text_color(t.foreground).child(title))
         .child(div().text_size(10.5).text_color(lane?.available ? (t.accent ?? t.working) : t.dim)
-          .child(lane?.available ? (lane.source === "codex" ? fmtReset(lane.age_seconds) + " old" : lane.manual ? "manual" : lane.cached ? "cached" : "live") : "unavailable")))
+          .child(lane?.available ? (lane.source === "codex" || lane.stale ? fmtReset(lane.age_seconds) + " old" : lane.manual ? "manual" : lane.cached ? "cached" : "live") : "unavailable")))
       .when(Boolean(lane?.available), el => {
         for (const r of rows) {
           if (r) el = el.child(r);
@@ -109,10 +109,14 @@ export default class AiUsage extends View {
           .on_click(() => this.refresh(true))
           .child(this.loading ? "Loading..." : "Refresh")))
       .when(Boolean(this.error), el => el.child(div().text_size(11).text_color(t.blocked).child(this.error)))
-      .child(this.laneCard(t, "Claude Pro", claude, [
+      .child(this.laneCard(t, lanes.claude2 ? "Claude 1" : "Claude", claude, [
         this.row(t, "5h", claude?.five_hour, true),
         this.row(t, "7d", claude?.seven_day, true),
       ]))
+      .when(Boolean(lanes.claude2), el => el.child(this.laneCard(t, "Claude 2", lanes.claude2, [
+        this.row(t, "5h", lanes.claude2?.five_hour, true),
+        this.row(t, "7d", lanes.claude2?.seven_day, true),
+      ])))
       .child(this.laneCard(t, "Antigravity (Gemini)", agy, [
         this.row(t, "5h", agy?.five_hour, false),
         this.row(t, "Weekly", agy?.weekly, false),

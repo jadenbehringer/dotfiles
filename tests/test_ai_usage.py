@@ -1,15 +1,61 @@
 import datetime as dt
 import json
-from pathlib import Path
 import runpy
 import tempfile
 import unittest
-
+from pathlib import Path
 
 usage = runpy.run_path(str(Path(__file__).resolve().parents[1] / "home/.local/bin/ai-usage"))
 NOW = dt.datetime(2026, 12, 26, 18, tzinfo=dt.timezone.utc)
 SESSION_RESET = "2026-12-26T21:00:00Z"
 WEEK_RESET = "2026-12-29T18:00:00Z"
+
+
+class ClaudeBudgetTest(unittest.TestCase):
+    def lane(self, weekly, session=0, reset=WEEK_RESET):
+        return {
+            "available": True,
+            "seven_day": {"remaining_percent": 100 - weekly, "resets_at": reset},
+            "five_hour": {"remaining_percent": 100 - session, "resets_at": SESSION_RESET},
+        }
+
+    def test_prefers_account_behind_its_own_reset_schedule(self):
+        lanes = {"claude": self.lane(20, reset="2027-01-02T18:00:00Z"), "claude2": self.lane(35)}
+        self.assertEqual(usage["choose_claude"](lanes, NOW), "2")
+        lanes["claude2"] = self.lane(90)
+        self.assertEqual(usage["choose_claude"](lanes, NOW), "1")
+
+    def test_short_window_and_weekly_limits(self):
+        lanes = {"claude": self.lane(80), "claude2": self.lane(10, session=95)}
+        self.assertEqual(usage["choose_claude"](lanes, NOW), "1")
+        lanes["claude"] = self.lane(100)
+        with self.assertRaises(SystemExit):
+            usage["choose_claude"](lanes, NOW)
+        self.assertEqual(usage["choose_claude"](lanes, NOW + dt.timedelta(hours=4)), "2")
+
+    def test_unsigned_second_account_keeps_default(self):
+        self.assertEqual(usage["choose_claude"]({"claude": {}, "claude2": {}}, NOW), "1")
+
+
+class LiveReadingTest(unittest.TestCase):
+    def read(self, text, ref=NOW):
+        return usage["parse_claude_usage"](text, ref)
+
+    def test_claude_usage_text(self):
+        got = self.read(
+            "Current session: 81% used \u00b7 4h 10m of 5h \u00b7 resets Dec 26 at 10:40pm (America/Denver)\n"
+            "Current week (all models): 82% used \u00b7 day 6 of 7 \u00b7 resets Dec 30 at 11am (America/Denver)\n"
+            "Current week (Opus): 5% used \u00b7 resets Dec 30 at 11am (America/Denver)\n")
+        self.assertEqual(got["five_hour"], {"used_percentage": 81.0, "resets_at": "2026-12-27T05:40:00Z"})
+        self.assertEqual(got["seven_day"], {"used_percentage": 82.0, "resets_at": "2026-12-30T18:00:00Z"})
+
+    def test_session_not_begun_and_new_year(self):
+        got = self.read("Current session: 0% used\nCurrent week (all models): 9% used \u00b7 resets Jan 2 at 12am (UTC)\n")
+        self.assertEqual(got["five_hour"]["used_percentage"], 0)
+        self.assertEqual(got["seven_day"]["resets_at"], "2027-01-02T00:00:00Z")
+
+    def test_other_text_gives_no_reading(self):
+        self.assertEqual(self.read("Please run /login"), {})
 
 
 class ChatGPTBudgetTest(unittest.TestCase):

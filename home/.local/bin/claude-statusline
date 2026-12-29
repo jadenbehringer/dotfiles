@@ -6,7 +6,14 @@ set -euo pipefail
 # 2. Preserves the existing statusLine text output.
 
 input="$(cat)"
-cache_file="${CLAUDE_RATE_LIMITS_CACHE:-$HOME/.cache/ai-usage/claude-rate-limits.json}"
+cache_dir="${AI_USAGE_CACHE_DIR:-$HOME/.cache/ai-usage}"
+account=1
+if [[ "${CLAUDE_CONFIG_DIR:-}" == "$HOME/.claude-2" ]]; then
+  account=2
+  cache_file="$cache_dir/claude2-rate-limits.json"
+else
+  cache_file="${CLAUDE_RATE_LIMITS_CACHE:-$cache_dir/claude-rate-limits.json}"
+fi
 
 if printf '%s' "$input" | jq -e '(.rate_limits.five_hour != null) or (.rate_limits.seven_day != null)' >/dev/null 2>&1; then
   cache_dir="$(dirname "$cache_file")"
@@ -25,7 +32,7 @@ fi
 model="$(printf '%s' "$input" | jq -r '.model.display_name // empty')"
 used="$(printf '%s' "$input" | jq -r '.context_window.used_percentage // empty')"
 if [ -n "$used" ]; then
-  printf "%s | ctx: %.0f%% used" "$model" "$used"
+  printf "Claude %s | %s | ctx: %.0f%% used" "$account" "$model" "$used"
 else
-  printf "%s" "$model"
+  printf "Claude %s | %s" "$account" "$model"
 fi

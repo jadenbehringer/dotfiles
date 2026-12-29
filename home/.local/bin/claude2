@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Let Claude Code manage the second login in its own config directory.
+export CLAUDE_CONFIG_DIR="$HOME/.claude-2"
+unset CLAUDE_RATE_LIMITS_CACHE
+umask 077
+mkdir -p "$CLAUDE_CONFIG_DIR"
+for name in settings.json CLAUDE.md rules agents; do
+  source="$HOME/.claude/$name"
+  target="$CLAUDE_CONFIG_DIR/$name"
+  if [[ -e "$source" && ! -e "$target" && ! -L "$target" ]]; then
+    ln -s "$source" "$target"
+  fi
+done
+
+# Claude writes account-specific downloads under skills/synced.
+mkdir -p "$CLAUDE_CONFIG_DIR/skills"
+for skill in "$HOME/.claude/skills/"*; do
+  [[ -d "$skill" && "${skill##*/}" != synced ]] || continue
+  target="$CLAUDE_CONFIG_DIR/skills/${skill##*/}"
+  if [[ ! -e "$target" && ! -L "$target" ]]; then
+    ln -s "$skill" "$target"
+  fi
+done
+exec claude "$@"

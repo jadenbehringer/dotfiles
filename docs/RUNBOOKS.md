@@ -90,6 +90,10 @@ Also remove the device in the Tailscale admin console if lost.
    - `~/.hermes/.env` (`OPENCODE_GO_API_KEY=...`)
 3. Verify: `source ~/.config/ai-setup/opencode-go.env && ai-usage --refresh` and `agent-run pi-vibe "Reply with only: ok"`.
 
+### Allowed OpenCode models
+
+`home/.pi/models.json` is linked into every Pi agent folder. It sends the OpenCode providers to a dead address and gives only Hy4 Flash and DeepSeek flash the real one, so every other model, also a new one, fails before it costs anything. To allow another, copy its entry from `~/.pi/profiles/vibe/agent/models-store.json` into `models`.
+
 ## 6. Recover `herdr-core` (`hc`)
 
 ```bash
@@ -125,7 +129,7 @@ Pi, Claude and Antigravity (`agy`) lanes run in their live UI, so you can watch 
 - Subagents inside a session have no row of their own. Open the parent to see them (`/subagents-fleet` in Pi).
 - Another machine needs this repo pulled and `~/.dotfiles` in place before it can take these jobs.
 
-Which agent gets which task is set in `home/AGENTS.md` (Model routing): difficulty first, then budget. `ai-usage --plan` compares Claude, Gemini, OpenCode Go, and ChatGPT usage against time to reset. Claude's target runs a little behind even pace; its figures only update while a Claude session is open on that Mac. The OpenCode Go row covers `pi-vibe`, `pi-ios`, `pi-robotics`, and `pi-desktop`.
+The routing rules in `home/AGENTS.md` prioritize difficulty, then budget. `ai-usage --plan` compares Claude, Gemini, OpenCode Go, and ChatGPT usage against time to reset. The OpenCode Go row covers `pi-vibe`, `pi-ios`, `pi-robotics`, and `pi-desktop`.
 
 Dispatch to another machine:
 
@@ -137,14 +141,25 @@ Studio first on the laptop: `export AGENT_RUN_ON=studio` in the laptop shell. Us
 
 Add named memory to a task: `agent-run claude "..." --project agent-system` (needs `~/projects/agent-memory-vault`).
 
+### Two Claude accounts
+
+Run `claude2 auth login` once per Mac and select the second subscription. Open `claude2` in a trusted project and send a message to populate its usage. Use `claude` or `cc` for account 1 and `claude2` or `cc2` for account 2. The `cc` shortcuts enable Remote Control and bypass tool permission prompts. Resume a session with the command that started it.
+
+Both profiles share user settings, instructions and local skills. Each account has its own history, project memory, synced skills, plugins, connectors and folder trust. Start inside the project to save trust for that repository. Claude asks again every time you start in your home directory because trust there lasts for one session.
+
+For new jobs, `agent-run claude "…"` chooses the account furthest behind its own weekly target on the machine running the job. Both targets reach 100% at reset. Automatic selection skips exhausted weeks and sessions below 10% remaining. Use `--account 1` or `--account 2` to pin a job. `ai-usage --claude-account` prints the automatic choice.
+
+The Heeler sidebar and `ai-usage --plan` ask each account with `claude -p /usage`, which calls no model, at most every three minutes. If that fails they show the last reading from that account's status line, with its age.
+
 ### ChatGPT Sol and Claude fallback
 
 On each machine that runs Sol, use `/login openai` in `pi-vibe` and choose **Sign in with ChatGPT**. Do not store a pay-as-you-go key under `openai` for this setup. Check worker access with `pi --agent-dir ~/.pi/profiles/vibe/agent auth check --provider openai --json`. Expect ready with OAuth. If refresh fails, check connectivity and sign in again if needed.
 
 - Run `codex login` with ChatGPT, then `codex-sol` for GPT-6.2 Sol high orchestration. Bring the goal, decisions, worktrees, live job addresses and remaining checks into the new session. Like `cc`, it runs without prompts or a sandbox; the workers it starts still pause on risky commands. Plain `codex` keeps its usual model and prompts.
+- Run `agy-helium` for Gemini Helium High orchestration when Claude and ChatGPT are low or unavailable (same handoff). It unsets `GEMINI_API_KEY` and `GOOGLE_API_KEY` and skips permission prompts, like `cc` and `codex-sol`; workers started via `agent-run` still pause on risky commands. Plain `agy` keeps its usual model and prompts.
 - Run `agent-run pi-sol "<bounded hard task>"` for a Heeler worker or `/run sol "<bounded hard task>"` inside `pi-vibe`. Ordinary workers use OpenCode Go at high thinking.
 
-`ai-usage --plan` and the sidebar use the latest five-hour and weekly Codex limits from local session logs under `$CODEX_HOME/sessions` (default `~/.codex/sessions`). The reading updates with Codex activity. It is a budgeting signal for Pi, whose separate OAuth connection may have different limits. No transcript is sent. For a manual reading use the [ChatGPT Usage dashboard](https://chatgpt.com/settings/usage). If it shows usage percentages and reset times, record the visible windows together (percent **used**, not left, and actual reset time with time zone):
+`ai-usage --plan` and the sidebar ask the signed-in Codex for its five-hour and weekly limits (`codex app-server`, no model call), at most every three minutes. If that fails they use the latest limits in the session logs under `$CODEX_HOME/sessions` (default `~/.codex/sessions`). It is a budgeting signal for Pi, whose separate OAuth connection may have different limits. No transcript is sent. For a manual reading use the [ChatGPT Usage dashboard](https://chatgpt.com/settings/usage). If it shows usage percentages and reset times, record the visible windows together (percent **used**, not left, and actual reset time with time zone):
 
 ```bash
 ai-usage --record-chatgpt 5h 24 "<session reset ISO timestamp>" \

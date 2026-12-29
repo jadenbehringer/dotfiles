@@ -129,10 +129,16 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
   home.file.".local/bin/codex-sol".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/codex-sol";
+  home.file.".local/bin/agy-helium".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/agy-helium";
   home.file.".local/bin/ai-usage".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/ai-usage";
   home.file.".local/bin/claude-statusline".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/claude-statusline";
+  home.file.".local/bin/claude2".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/claude2";
+  home.file.".local/bin/cc2".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/cc2";
   home.file.".local/bin/agent-run".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/agent-run";
   home.file.".local/bin/agent-worktree".source =
@@ -204,6 +210,28 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/ios/agent/settings.json";
   home.file.".pi/profiles/robotics/agent/settings.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/profiles/robotics/agent/settings.json";
+
+  # Only cheap OpenCode models: every other one gets a dead address (see docs/RUNBOOKS.md).
+  home.file.".pi/agent/models.json" = {
+    source = config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/models.json";
+    force = true;
+  };
+  home.file.".pi/profiles/vibe/agent/models.json" = {
+    source = config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/models.json";
+    force = true;
+  };
+  home.file.".pi/profiles/ios/agent/models.json" = {
+    source = config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/models.json";
+    force = true;
+  };
+  home.file.".pi/profiles/robotics/agent/models.json" = {
+    source = config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/models.json";
+    force = true;
+  };
+  home.file.".pi/profiles/desktop/agent/models.json" = {
+    source = config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/models.json";
+    force = true;
+  };
 
   home.activation.piExtensions = lib.hm.dag.entryAfter [ "writeBoundary" "piInstall" ] ''
     pi="$HOME/.local/bin/pi"

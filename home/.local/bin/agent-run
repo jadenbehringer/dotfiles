@@ -6,6 +6,7 @@ set -euo pipefail
 usage() {
   cat >&2 << 'EOF'
 usage: agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|pi-sol|claude|agy|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
+       agent-run claude "<task>" [--account 1|2]  # defaults to automatic selection
        agent-run wait <job>
        agent-run approve|deny <job> <request> ["note"]
 
@@ -36,6 +37,7 @@ CWD=""
 # AGENT_RUN_ON makes another machine the default (set it on the laptop, not the hub).
 ON="${AGENT_RUN_ON:-}"
 PACK_ARGS=()
+ACCOUNT=auto
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -44,6 +46,10 @@ while [ "$#" -gt 0 ]; do
     --cwd) CWD="${2:?--cwd requires a value}"; shift 2 ;;
     --on) ON="${2:?--on requires a machine}"; shift 2 ;;
     --local) ON=""; shift ;;
+    --account)
+      [[ "$LANE" == claude && "${2:-}" =~ ^[12]$ ]] || usage
+      ACCOUNT="$2"
+      shift 2 ;;
     --project) PACK_ARGS+=(--project "${2:?--project requires a slug}"); shift 2 ;;
     --person) PACK_ARGS+=(--person "${2:?--person requires a slug}"); shift 2 ;;
     -h|--help) usage ;;
@@ -148,6 +154,7 @@ fi
 # Marks the job for approval.py, which passes risky commands up to the caller.
 # Do not use an ambient pay-as-you-go key for the subscription lanes.
 case "$LANE" in
+  claude) CMD=(env AGENT_RUN_JOB=1 "AGENT_RUN_CLAUDE_ACCOUNT=$ACCOUNT" "${CMD[@]}") ;;
   pi-sol) CMD=(env -u OPENAI_API_KEY AGENT_RUN_JOB=1 "${CMD[@]}") ;;
   *) CMD=(env AGENT_RUN_JOB=1 "${CMD[@]}") ;;
 esac
