@@ -147,15 +147,26 @@ A few equal peers work on one goal without a boss: any peer may recruit, pause, 
 
 ```bash
 cd "$(agent-worktree <slug>)"    # start on a branch, with the files it needs committed
-agent-run team "<goal>" --accept "npm test passes" --accept "<another test>"
+agent-run team "<goal, and how to tell it is reached>"
 ```
 
-It starts one peer on `pi-vibe`. Limits: `--minutes 60`, `--max-peers 4` at once, and `--quota 10`, the most percentage points of any one subscription's week or month (from `ai-usage --plan`, so other work on the account counts too). When time or quota is used up, every peer is stopped. Peers share the folder and may edit only what they claimed; `--worktrees` gives each recruit its own worktree instead (`agent-worktree --done <run>-<peer>` removes it afterwards).
+It starts one peer on Claude Sonnet at medium effort (`--lane` for another), on the account with the most room. There is no time or quota limit: it runs until a peer declares the goal reached with `teamctl finish`. If everyone leaves before that, a new peer carries on, unless the last one closed no claim. Then the run stops and says so. At most 4 peers work at once (`--max-peers`). Peers share the folder and may edit only what they claimed; `--worktrees` gives each recruit its own worktree instead (`agent-worktree --done <run>-<peer>` removes it afterwards).
+
+A peer says how difficult a recruit's work is, and `teamctl` picks the lane from ability and `ai-usage --plan`. The first group with a lane at `USE MORE` or `ON PACE` wins, then the most room inside it (`ABLE` in `teamctl`):
+
+| Work | First | Then | Last |
+|---|---|---|---|
+| easy | `pi-vibe` | `agy`, `claude-sonnet` | `pi-sol` |
+| medium | `pi-vibe`, `agy` | `claude-sonnet`, `pi-sol` | `claude` (Opus) |
+| hard | `agy`, `pi-sol` | `claude` | |
+| critical | `claude` | | |
+
+If all of them run short, the one with the most room is used. `teamctl lanes` shows the current choice.
 
 - It waits like any other job, and exit code 3 means a peer is paused on a risky command. `--bg` returns at once; `agent-run wait <address>` picks it up again. `hc kill <address>` stops the whole team.
 - Peers are ordinary `agent-run` jobs in Heeler. Look in with `teamctl --run <team-name> board` (`--all` for retired notes, `--log` for every change). You can also `post`, `edit`, `wake` and `retire`.
-- `teamctl recruit` refuses lanes at `WAIT`, `KEEP BACK`, `USED UP` or `UNKNOWN`. A lane at `SESSION LOW` or `WEEK LOW` takes only a job marked `--small`, and so does the first peer.
-- Claims are checked between peers, not against the files they really edit, and evidence is what the peer wrote. Read the diff and run the acceptance tests yourself.
+- Lanes at `WAIT`, `KEEP BACK`, `USED UP` or `UNKNOWN` are never used. A lane at `SESSION LOW` or `WEEK LOW` takes only a job marked `--small`.
+- Claims are checked between peers, not against the files they really edit, and evidence is what the peer wrote. Read the diff and run the tests yourself.
 - Runs stay on this machine, in `~/.local/state/agent-run/teams/<team-name>`. `log.jsonl` is append-only, by a macOS file flag too: to delete a run, first `chflags nouappend` it.
 
 Tests: `python3 -m unittest discover home/.local/share/agent-run`.

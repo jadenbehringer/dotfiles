@@ -8,7 +8,6 @@ import os
 import stat
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -22,11 +21,11 @@ loader.exec_module(team)
 read_plan = team.usage_plan
 
 PLAN = """Budget now, most room first:
-Claude 2          ON PACE      week: 1% used (target 6%), 6% gone, resets in 6d 13h
-agent-run pi-sol  USE MORE     week: 21% used (target 14%), 14% gone; session: 100% left
+Claude 2          {claude:12} week: 1% used (target 6%), 6% gone, resets in 6d 13h
+agent-run pi-sol  {sol:12} week: 21% used (target 14%), 14% gone; session: 100% left
 agent-run agy     {agy:12} week: 36% used (target 14%), 14% gone; session: 100% left
 Claude 1          WAIT 3h      week: 9% used (target 5%), 5% gone; session: 2% left
-agent-run pi-vibe {vibe:12} month: {used}% used (target 31%), 31% gone; week: 30% left
+agent-run pi-vibe {vibe:12} month: 76% used (target 31%), 31% gone; week: 30% left
 """
 
 
@@ -49,19 +48,18 @@ class TeamTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         return patcher.start()
 
-    def plan(self, vibe="ON PACE", agy="USE LESS", used=76):
-        text = PLAN.format(vibe=vibe, agy=agy, used=used)
+    def plan(self, vibe="ON PACE", agy="USE LESS", sol="ON PACE", claude="ON PACE"):
+        text = PLAN.format(vibe=vibe, agy=agy, sol=sol, claude=claude)
         with mock.patch.object(team.subprocess, "run", return_value=mock.Mock(stdout=text)):
             rows = read_plan()
         self.patch(team, "usage_plan", lambda: rows)
         return rows
 
     def run_with(self, peers=2, **options):
-        used = {row: percent for row, (_, percent) in team.usage_plan().items()}
-        run = team.create("Goal", ["tests pass"], cwd=self.work, used=used, name="t", **options)
+        run = team.create("Goal", cwd=self.work, name="t", **options)
         self.addCleanup(lambda: os.chflags(run.log, 0) if hasattr(os, "chflags") else None)
         for _ in range(peers):
-            team.recruit(run, "you", "pi-vibe", "why", "handoff")
+            team.recruit(run, "you", "easy", "why", "handoff")
         return run
 
     def refused(self, words, action, *args, **kwargs):
@@ -87,7 +85,6 @@ class Board(TeamTest):
         board = self.run_with(0).board()
         for title in ("Goal and acceptance tests", "Active claims", "Decisions", "Dead ends", "Open questions"):
             self.assertIn(f"## {title}\n", board)
-        self.assertIn("- test: tests pass", board)
 
     @unittest.skipUnless(hasattr(os, "chflags"), "macOS only")
     def test_log_cannot_be_rewritten(self):
@@ -99,7 +96,7 @@ class Board(TeamTest):
     def test_every_peer_gets_the_charter(self):
         run = self.run_with()
         for call in self.launched.call_args_list:
-            for part in ("Goal: Goal", "- tests pass", "at most 4 peers", str(run.folder), "teamctl recruit"):
+            for part in ("Goal: Goal", "At most 4 peers", str(run.folder), "teamctl recruit"):
                 self.assertIn(part, call.args[3])
 
 
@@ -134,46 +131,59 @@ class Recruit(TeamTest):
         for verdict in ("WAIT 3h", "KEEP BACK", "USED UP", "UNKNOWN"):
             with self.subTest(verdict):
                 self.plan(agy=verdict)
-                self.refused("no new jobs", team.recruit, run, "p1", "agy", "why", "handoff", small=True)
+                self.refused("no new jobs", team.recruit, run, "p1", "hard", "why", "handoff", small=True, lane="agy")
         for verdict in ("SESSION LOW", "WEEK LOW"):
             with self.subTest(verdict):
                 self.plan(agy=verdict)
-                self.refused("only a small job", team.recruit, run, "p1", "agy", "why", "handoff")
+                self.refused("only a small job", team.recruit, run, "p1", "hard", "why", "handoff", lane="agy")
         self.assertEqual(len(run.live()), 1)
-        team.recruit(run, "p1", "agy", "why", "handoff", small=True)
+        team.recruit(run, "p1", "hard", "why", "handoff", small=True, lane="agy")
         self.assertIn("Keep this job small", self.launched.call_args.args[3])
 
     def test_unreadable_quota_is_refused(self):
         run = self.run_with(1)
         self.patch(team, "usage_plan", dict)
-        self.refused("UNKNOWN", team.recruit, run, "p1", "pi-vibe", "why", "handoff")
+        self.refused("has room now: pi-vibe UNKNOWN", team.recruit, run, "p1", "easy", "why", "handoff")
 
     def test_claude_needs_one_account_with_room(self):
         team.check_quota("claude", False, team.usage_plan())
-        self.refused("WAIT", team.check_quota, "claude", False, {"Claude 1": ("WAIT", 1), "Claude 2": ("USED UP", 100)})
+        self.refused("WAIT", team.check_quota, "claude", False, {"Claude 1": "WAIT", "Claude 2": "USED UP"})
 
     def test_concurrency_cap(self):
         run = self.run_with(2, max_peers=2)
-        self.refused("already has 2 peers", team.recruit, run, "p1", "pi-vibe", "why", "handoff")
+        self.refused("already has 2 peers", team.recruit, run, "p1", "easy", "why", "handoff")
         with run.locked():
             run.add("supervisor", "ended", peer="p2", text="exit 0")
-        self.assertEqual(team.recruit(run, "p1", "pi-vibe", "why", "handoff"), ("p3", "job-p3"))
+        self.assertEqual(team.recruit(run, "p1", "easy", "why", "handoff"), ("p3", "pi-vibe"))
 
-    def test_quota_and_time_envelope(self):
-        run = self.run_with(1, quota=5)
-        rows = self.plan(used=80)
-        self.assertEqual(team.spent(run, rows), 4)
-        self.plan(used=81)
-        self.refused("used its quota", team.recruit, run, "p1", "pi-vibe", "why", "handoff")
-        self.plan()
-        run.config["deadline"] = time.time() + 60
-        with mock.patch.object(team.Run, "load", lambda self: self):
-            self.refused("too little time", team.recruit, run, "p1", "pi-vibe", "why", "handoff")
+    def test_lane_fits_the_work_and_what_is_left(self):
+        for difficulty, small, plan, lane in (
+            ("medium", False, {}, "pi-vibe"),
+            ("medium", False, {"vibe": "WEEK LOW", "agy": "ON PACE"}, "agy"),
+            ("medium", False, {"vibe": "WEEK LOW", "agy": "WEEK LOW"}, "claude-sonnet"),
+            ("medium", False, {"vibe": "WEEK LOW", "claude": "USED UP"}, "pi-sol"),
+            ("medium", False, {"vibe": "WEEK LOW", "claude": "USE LESS", "sol": "USE LESS"}, "claude-sonnet"),
+            ("easy", False, {"vibe": "USE LESS"}, "claude-sonnet"),
+            ("hard", False, {}, "pi-sol"),
+            ("hard", False, {"sol": "USED UP"}, "claude"),
+            ("hard", False, {"sol": "USED UP", "claude": "WAIT 2h"}, "agy"),
+            ("critical", False, {}, "claude"),
+            ("easy", True, {"vibe": "WEEK LOW", "agy": "USED UP", "claude": "WAIT 2h", "sol": "USED UP"}, "pi-vibe"),
+        ):
+            with self.subTest(difficulty=difficulty, **plan):
+                self.assertEqual(team.choose(difficulty, small, self.plan(**plan)), lane)
+        self.refused("no lane for critical", team.choose, "critical", False, self.plan(claude="USED UP"))
+
+    def test_first_lane_falls_back(self):
+        self.assertEqual(team.first_lane("claude-sonnet"), "claude-sonnet")
+        self.plan(claude="USED UP")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(team.first_lane("claude-sonnet"), "pi-vibe")
 
     def test_failed_start_frees_the_place(self):
         run = self.run_with(1)
         self.launched.side_effect = team.Refused("no hc")
-        self.refused("no hc", team.recruit, run, "p1", "pi-vibe", "why", "handoff")
+        self.refused("no hc", team.recruit, run, "p1", "easy", "why", "handoff")
         self.assertEqual(run.live(), ["p1"])
 
     def test_own_worktree(self):
@@ -232,35 +242,45 @@ class Supervise(TeamTest):
         self.patch(approval, "info", info)
         self.patch(team.signal, "signal", mock.Mock())
         with mock.patch.dict(os.environ, HC_TERMINAL_ID="t1"), contextlib.redirect_stdout(io.StringIO()) as out:
-            return team.supervise(run, "pi-vibe", False), out.getvalue()
+            return team.supervise(run, "claude-sonnet"), out.getvalue()
 
-    def test_time_limit_stops_every_peer(self):
+    def test_carries_on_until_the_goal_is_reached(self):
         run = self.run_with(0)
 
-        def sleep(_):  # the limit passes while p1 works
-            self.patch(team.Run, "minutes_left", lambda self: 0)
+        def info(job):  # each peer closes one claim and leaves; the third reaches the goal
+            peer = job.removeprefix("job-") if hasattr(str, "removeprefix") else job[4:]
+            team.close_claim(run, peer, team.claim(run, peer, "x", ["x"]), "done", "ok")
+            if peer == "p3":
+                team.finish(run, peer, "3 passed")
+            return {"state": "finished", "exit_code": 0}
 
-        with mock.patch.object(team.time, "sleep", sleep):
+        code, output = self.supervise(run, info)
+        self.assertEqual((code, len(run.peers)), (0, 3))
+        self.assertIn("[agent-run] answer", output)
+        self.assertIn("Goal reached: 3 passed", output)
+        self.assertEqual({call.args[2] for call in self.launched.call_args_list}, {"claude-sonnet"})
+
+    def test_stops_when_a_peer_leaves_without_progress(self):
+        run = self.run_with(0)
+        code, output = self.supervise(run, lambda job: {"state": "finished", "exit_code": 0})
+        self.assertEqual((code, len(run.peers)), (1, 1))
+        self.assertIn("stopped: the last peer left without", output)
+
+    def test_stopping_the_run_ends_every_peer(self):
+        run = self.run_with(0)
+        with mock.patch.object(team.time, "sleep", side_effect=SystemExit("stopped from outside")):
             code, output = self.supervise(run, lambda job: {"state": "live"})
         self.assertEqual(code, 1)
-        self.assertIn("[agent-run] stopped: time is up", output)
         self.hc.assert_any_call("kill", "job-p1")
         self.assertEqual(run.live(), [])
 
-    def test_finished_run_needs_something_done(self):
-        for done in (True, False):
-            with self.subTest(done=done):
-                run = team.create("Goal", cwd=self.work, name=f"t-{done}")
-                self.addCleanup(lambda log=run.log: os.chflags(log, 0) if hasattr(os, "chflags") else None)
-
-                def info(_, run=run, done=done):
-                    if done:
-                        team.close_claim(run, "p1", team.claim(run, "p1", "x", ["x"]), "done", "ok")
-                    return {"state": "finished", "exit_code": 0}
-
-                code, output = self.supervise(run, info)
-                self.assertEqual(code, 0 if done else 1)
-                self.assertIn("[agent-run] answer" if done else "nothing was marked done", output)
+    def test_finish_needs_evidence_and_no_open_claims(self):
+        run = self.run_with(1)
+        self.refused("goal is reached", team.finish, run, "p1", "")
+        key = team.claim(run, "p1", "x", ["x"])
+        self.refused("still open: c1", team.finish, run, "p1", "ok")
+        team.close_claim(run, "p1", key, "done", "ok")
+        team.finish(run, "p1", "ok")
 
 
 class TeamApproval(TeamTest):

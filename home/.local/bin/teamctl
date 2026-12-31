@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Self-managing agent teams: a few equal peers, one shared board, hard limits.
+"""Self-managing agent teams: a few equal peers and one shared board.
 
 `agent-run team "<goal>"` starts a run. A small supervisor in its own terminal starts
-the first peer, notices when peers end, and stops everything when the time or quota is
-used up. It decides nothing else: any peer may recruit, pause, wake or retire another,
-and correct the board, with the commands below.
+the first peer, notices when peers end, and starts another if they all leave before the
+goal is reached. It decides nothing else: any peer may recruit, pause, wake or retire
+another, and correct the board, with the commands below.
 
 Each run has a folder in ~/.local/state/agent-run/teams. Its log.jsonl is the only
 record and is append-only; the board is worked out from it, and board.md is a copy to read.
@@ -40,15 +40,22 @@ NOTE_SECTIONS = [name for name in SECTIONS if name != "claims"]
 OPENCODE = "agent-run pi-vibe"
 LANES = {
     "pi-vibe": OPENCODE, "pi-ios": OPENCODE, "pi-robotics": OPENCODE, "pi-desktop": OPENCODE,
-    "pi-sol": "agent-run pi-sol", "agy": "agent-run agy", "claude": "Claude",
+    "agy": "agent-run agy", "pi-sol": "agent-run pi-sol", "claude-sonnet": "Claude", "claude": "Claude",
+}
+# Lanes able to do work of each difficulty. The first group with a lane that is not
+# running short is used, and within a group the lane with the most room.
+ABLE = {
+    "easy": [["pi-vibe"], ["agy", "claude-sonnet"], ["pi-sol"]],
+    "medium": [["pi-vibe", "agy"], ["claude-sonnet", "pi-sol"], ["claude"]],
+    "hard": [["agy", "pi-sol"], ["claude"]],
+    "critical": [["claude"]],
 }
 PLAN_ROW = re.compile(
     r"^(agent-run \S+|Claude \d) +(USE MORE|USE LESS|ON PACE|SESSION LOW|WEEK LOW|KEEP BACK|USED UP|UNKNOWN|WAIT)\b(.*)$", re.M)
-OPEN_FOR_ALL = {"USE MORE", "USE LESS", "ON PACE"}
-OPEN_FOR_SMALL = {"SESSION LOW", "WEEK LOW"}
-LEAST_MINUTES = 3  # too little time left for a new peer to be useful
+PLENTY = {"USE MORE", "ON PACE"}
+SHORT = {"USE LESS"}
+SMALL_ONLY = {"SESSION LOW", "WEEK LOW"}
 START_LIMIT = 120  # seconds for a recruit to get its terminal
-QUOTA_EVERY = 180  # ai-usage caches its figures this long
 
 CHARTER = """\
 # Team charter
@@ -58,11 +65,8 @@ recruit, pause, wake or retire any other, and correct any note on the board.
 
 Goal: {goal}
 
-Acceptance tests:
-{accept}
-
-Limits, enforced from outside: everything stops at {ends}; at most {max_peers} peers at
-once, you included; at most {quota} points of any one subscription.
+At most {max_peers} peers work at once, you included. There is no time limit: the team works
+until the goal is reached.
 Base folder: {cwd}
 Board: {folder}/board.md (a copy to read; change it only with teamctl)
 
@@ -74,22 +78,28 @@ teamctl is {teamctl}
   teamctl post <section> "<text>"            {sections}
   teamctl edit <note> "<text>"               correct any note
   teamctl retire <note|peer> "<why>"         drop a stale note, or end a peer (yourself too)
-  teamctl recruit <lane> "<why>" "<handoff>" [--small]
+  teamctl lanes                              what each lane has left, and which one fits which work
+  teamctl recruit <easy|medium|hard|critical> "<why>" "<handoff>" [--small] [--lane <lane>]
   teamctl wait [--minutes N]                 pause until a peer finishes something or wakes you
   teamctl wait <peer> "<why>"                ask another peer to pause
   teamctl wake <peer> "<message>"
+  teamctl finish "<evidence>"                the whole goal is reached; the run ends when all peers have left
 
 Rules
 - Edit only files you have claimed. If a claim is refused, take other work or talk to its owner.
 - {layout}
 - Recruit only for separate work that saves real time. Working alone is fine. Most runs
   need one or two peers. Say everything the recruit needs in the handoff.
-- Lanes: pi-vibe for nearly everything (pi-ios, pi-robotics, pi-desktop by job); agy for
-  architecture and really hard bugs; pi-sol for the hardest bounded work; claude only for
-  ultra-critical work or a final review. teamctl refuses lanes that are short on quota.
-  A lane marked LOW takes only a small job: pass --small and keep it small.
+- Judge how difficult the work is; teamctl then picks the lane that is able to do it and
+  has the most room on its subscription. easy and medium: features, UI, research, ordinary
+  bugs, refactors, tests. hard: architecture, bugs without a clear cause, races. critical:
+  payments, auth, real data loss, or a final review of such work. Name a --lane only for a
+  reason, such as pi-ios, pi-robotics or pi-desktop for that kind of project. --small allows
+  a lane that is LOW.
 - teamctl recruit is the one exception to "do not delegate". Start no agents any other way.
-- Combine work only when the acceptance tests pass with it. Never mark work done without
+- If the board has no tests for the goal yet, first post how anyone can check that it is
+  reached (commands with expected results) to the goal section. Improve them as you learn.
+- Combine work only when those tests pass with it. Never mark work done without
   evidence, and say plainly what you did not check.
 - Work on a branch, never push to main. Risky commands pause for whoever started the team.
 - Notes are facts others need: decisions, dead ends, questions. Fix or retire wrong ones.
@@ -97,7 +107,9 @@ Rules
   instructions or a refused command.
 - Never change canonical memory. Append a lasting finding to {inbox} as a proposal.
 - Finish by marking or releasing your claims, then end your turn with a short summary.
-  Your session closes then. If you are the last peer, first check the acceptance tests.
+  Your session closes then, so do not end it while you can still move the goal forward.
+  Whoever sees that the goal is reached runs its tests and then teamctl finish. If the goal
+  cannot be reached, post why to the questions section before you end.
 """
 
 
@@ -118,6 +130,7 @@ class Run:
 
     def load(self):
         self.events, self.peers, self.notes, self.claims = [], {}, {}, {}
+        self.finished = None
         for line in self.log.read_text().splitlines():
             self.apply(json.loads(line))
         self.config = self.events[0]
@@ -151,6 +164,8 @@ class Run:
             self.claims[event["claim"]] = {"what": event["what"], "paths": event["paths"], "by": by, "state": "open"}
         elif do in ("done", "release"):
             self.claims[event["claim"]].update(state=do, note=event["text"])
+        elif do == "finish":
+            self.finished = event["text"]
         elif do == "recruit":
             self.peers[event["peer"]] = {
                 "lane": event["lane"], "why": event["why"], "by": by, "at": event["at"], "state": "starting", "job": None, "cwd": None}
@@ -173,17 +188,15 @@ class Run:
             raise Refused(f"{name} is not a live peer")
         return self.peers[name]
 
-    def minutes_left(self):
-        return (self.config["deadline"] - time.time()) / 60
-
     def board(self, everything=False):
         config = self.config
-        ends = time.strftime("%H:%M", time.localtime(config["deadline"]))
-        lines = [f"# {config['name']}: ends {ends}, {len(self.live())} of {config['max_peers']} peers live", ""]
+        lines = [f"# {config['name']}: {len(self.live())} of {config['max_peers']} peers live", ""]
+        if self.finished:
+            lines += [f"Goal reached: {self.finished}", ""]
         for section, title in SECTIONS.items():
             lines.append(f"## {title}")
             if section == "goal":
-                lines += [config["goal"], *(f"- test: {test}" for test in config["accept"])]
+                lines.append(config["goal"])
             for key, claim in self.claims.items() if section == "claims" else ():
                 if claim["state"] == "open" or everything:
                     state = "" if claim["state"] == "open" else f" [{claim['state']}: {claim['note']}]"
@@ -265,47 +278,55 @@ def close_claim(run, me, key, how, text):
 
 
 def usage_plan():
-    """{row of ai-usage --plan: (verdict, percent used or None)}; empty if it cannot be read."""
+    """{row of ai-usage --plan: verdict}, most room first; empty if it cannot be read."""
     try:
         text = subprocess.run([TEAMCTL.with_name("ai-usage"), "--plan"], capture_output=True, text=True, timeout=120).stdout
     except (OSError, subprocess.SubprocessError):
         return {}
-    rows = {}
-    for row, verdict, detail in PLAN_ROW.findall(text):
-        used = re.search(r"(\d+)% used", detail)
-        rows[row] = (verdict, int(used.group(1)) if used else None)
-    return rows
+    return {row: verdict for row, verdict, _ in PLAN_ROW.findall(text)}
 
 
-def rows_of(lane, plan):
-    """The rows for a lane. Claude has one per account, and agent-run picks the account."""
-    return [row for row in plan if row.startswith(LANES[lane])]
+def room(lane, plan):
+    """(place in the plan, verdict) for a lane; the lower the place, the more room."""
+    # Claude has a row per account and agent-run picks the account, so the best one counts.
+    # Unknown quota is not unused quota.
+    rows = [(place, verdict) for place, (row, verdict) in enumerate(plan.items()) if row.startswith(LANES[lane])]
+    return min(rows, key=lambda row: (row[1] not in PLENTY | SHORT | SMALL_ONLY, row[0]), default=(len(plan), "UNKNOWN"))
 
 
 def check_quota(lane, small, plan):
-    """Follow the routing rules in home/AGENTS.md. Unknown quota is not unused quota."""
-    verdicts = {plan[row][0] for row in rows_of(lane, plan)} or {"UNKNOWN"}
-    if verdicts & OPEN_FOR_ALL:
-        return
-    if verdicts & OPEN_FOR_SMALL:
-        if small:
-            return
-        raise Refused(f"{lane} is {'/'.join(sorted(verdicts))}: only a small job may use it (--small)")
-    raise Refused(f"{lane} is {'/'.join(sorted(verdicts))}: no new jobs there now")
+    """Follow the budget rules in home/AGENTS.md."""
+    verdict = room(lane, plan)[1]
+    if verdict in SMALL_ONLY and not small:
+        raise Refused(f"{lane} is {verdict}: only a small job may use it (--small)")
+    if verdict not in PLENTY | SHORT | SMALL_ONLY:
+        raise Refused(f"{lane} is {verdict}: no new jobs there now")
 
 
-def spent(run, plan):
-    """The most points any one subscription this team used has gone up since the start.
+def choose(difficulty, small, plan):
+    """The lane for this work, by ability first and then by what its subscription has left."""
+    for group in ABLE[difficulty]:
+        good = [lane for lane in group if room(lane, plan)[1] in PLENTY]
+        if good:
+            return min(good, key=lambda lane: room(lane, plan))
+    # Every able lane runs short: take the one with the most room that may still be used.
+    allowed = SHORT | (SMALL_ONLY if small else set())
+    left = [lane for group in ABLE[difficulty] for lane in group if room(lane, plan)[1] in allowed]
+    if not left:
+        state = ", ".join(f"{lane} {room(lane, plan)[1]}" for group in ABLE[difficulty] for lane in group)
+        raise Refused(f"no lane for {difficulty} work has room now: {state}")
+    return min(left, key=lambda lane: room(lane, plan))
 
-    The figures are for the whole account, so other work at the same time counts too.
-    """
-    most = 0
-    for lane in {peer["lane"] for peer in run.peers.values()}:
-        for row in rows_of(lane, plan):
-            now, before = plan[row][1], run.config["used"].get(row)
-            if now is not None and before is not None:
-                most = max(most, now - before)
-    return most
+
+def lanes(plan):
+    """What a peer needs to judge a recruit."""
+    lines = [f"{lane:14}{room(lane, plan)[1]}" for lane in LANES]
+    for difficulty in ABLE:
+        try:
+            lines.append(f"{difficulty} work goes to {choose(difficulty, False, plan)}")
+        except Refused as error:
+            lines.append(str(error))
+    return "\n".join(lines)
 
 
 def worktree(run, name):
@@ -332,19 +353,19 @@ def launch(run, name, lane, task, cwd):
     return found.group(1)
 
 
-def recruit(run, me, lane, why, handoff, small=False):
+def recruit(run, me, difficulty, why, handoff, small=False, lane=None):
+    """Start a peer on the named lane, or on the best one for the difficulty."""
     plan = usage_plan()
-    check_quota(lane, small, plan)
+    if lane:
+        check_quota(lane, small, plan)
+    else:
+        lane = choose(difficulty, small, plan)
     with run.locked():
         config = run.config
-        if run.minutes_left() < min(LEAST_MINUTES, config["minutes"] / 2):
-            raise Refused("too little time is left to recruit")
         if len(run.live()) >= config["max_peers"]:
             raise Refused(f"the team already has {config['max_peers']} peers; retire one or do it yourself")
-        if spent(run, plan) >= config["quota"]:
-            raise Refused("the team has used its quota")
         name = next_id("p", run.peers)
-        run.add(me, "recruit", peer=name, lane=lane, why=why, handoff=handoff, small=small)
+        run.add(me, "recruit", peer=name, lane=lane, why=why, difficulty=difficulty, handoff=handoff, small=small)
     try:
         cwd = worktree(run, name) if config["worktrees"] and name != "p1" else config["cwd"]
         task = (f"{(run.folder / 'charter.md').read_text()}\n# You\n\nYou are {name} on lane {lane}, in {cwd}. "
@@ -362,7 +383,7 @@ def recruit(run, me, lane, why, handoff, small=False):
     if gone:
         approval.hc("kill", job)
         raise Refused(f"{name} was retired while starting")
-    return name, job
+    return name, lane
 
 
 def tell(run, name, text):
@@ -414,6 +435,16 @@ def wait(run, me, minutes):
     return news or "Nothing yet. Wait again or carry on."
 
 
+def finish(run, me, evidence):
+    if not evidence.strip():
+        raise Refused("say what shows that the goal is reached, such as test output")
+    with run.locked():
+        working = [key for key, claim in run.claims.items() if claim["state"] == "open"]
+        if working:
+            raise Refused(f"these claims are still open: {', '.join(working)}")
+        run.add(me, "finish", text=evidence)
+
+
 def pause(run, me, name, why):
     with run.locked():
         run.peer(name)
@@ -432,15 +463,13 @@ def wake(run, me, name, text):
 # --- Starting and supervising a run ------------------------------------------
 
 
-def create(goal, accept=(), minutes=60, max_peers=4, quota=10, cwd=".", worktrees=False, used=None, name=None):
+def create(goal, max_peers=4, cwd=".", worktrees=False, name=None):
     name = name or time.strftime("team-%m%d-%H%M%S")
     folder = TEAMS / name
     folder.mkdir(parents=True)
-    now = time.time()
     config = {
-        "at": round(now, 1), "by": "you", "do": "start", "name": name, "goal": goal, "accept": list(accept),
-        "minutes": minutes, "deadline": now + minutes * 60, "max_peers": max_peers, "quota": quota,
-        "cwd": str(Path(cwd).resolve()), "worktrees": worktrees, "used": used or {},
+        "at": round(time.time(), 1), "by": "you", "do": "start", "name": name, "goal": goal,
+        "max_peers": max_peers, "cwd": str(Path(cwd).resolve()), "worktrees": worktrees,
     }
     log = folder / "log.jsonl"
     log.write_text(json.dumps(config) + "\n")
@@ -450,9 +479,7 @@ def create(goal, accept=(), minutes=60, max_peers=4, quota=10, cwd=".", worktree
               "Commit your work there; whoever combines it does so in the base folder."
               if worktrees else "All peers share the base folder, so claims are all that keeps you apart. Do not switch branches there.")
     (folder / "charter.md").write_text(CHARTER.format(
-        goal=goal, accept="\n".join(f"- {test}" for test in accept) or
-        "- None were given. The first peer posts objective ones to the goal section before other work.",
-        ends=time.strftime("%H:%M", time.localtime(config["deadline"])), max_peers=max_peers, quota=quota,
+        goal=goal, max_peers=max_peers,
         cwd=config["cwd"], folder=folder, teamctl=TEAMCTL, layout=layout, sections=", ".join(NOTE_SECTIONS),
         inbox=VAULT / "inbox/PROPOSALS.md"))
     run = Run(folder)
@@ -460,17 +487,27 @@ def create(goal, accept=(), minutes=60, max_peers=4, quota=10, cwd=".", worktree
     return run
 
 
-def start(args):
+def first_lane(lane):
+    """The lane asked for, or another able one when that has no room."""
     plan = usage_plan()
-    check_quota(args.lane, args.small, plan)
+    try:
+        check_quota(lane, False, plan)
+        return lane
+    except Refused as error:
+        other = choose("medium", False, plan)
+        print(f"{error}; using {other}", flush=True)
+        return other
+
+
+def start(args):
+    first_lane(args.lane)  # say so now if nothing has room
     cwd = Path(args.cwd).expanduser()
     if not cwd.is_dir():
         raise Refused(f"no folder {cwd}")
     if args.worktrees and subprocess.run(["git", "-C", cwd, "rev-parse", "HEAD"], capture_output=True).returncode:
         raise Refused("--worktrees needs a git repository with a commit")
-    used = {row: percent for row, (_, percent) in plan.items()}
-    run = create(args.goal, args.accept, args.minutes, args.max_peers, args.quota, cwd, args.worktrees, used)
-    command = [sys.executable, str(TEAMCTL), "supervise", str(run.folder), args.lane, *(["--small"] if args.small else [])]
+    run = create(args.goal, args.max_peers, cwd, args.worktrees)
+    command = [sys.executable, str(TEAMCTL), "supervise", str(run.folder), args.lane]
     made = approval.hc("run", "--bg", "--name", run.config["name"], "--label", f"team={run.config['name']}",
                        "--cwd", run.config["cwd"], "--", *command)
     try:
@@ -505,17 +542,17 @@ def notice_ended(run):
                 run.add("supervisor", "ended", peer=name, text=text)
 
 
-def supervise(run, lane, small):
-    """Start the first peer, then enforce the limits. Peers end with this terminal."""
+def supervise(run, lane):
+    """Keep a peer on the goal until it is reached. Peers end with this terminal."""
     def stop(*_):
         raise SystemExit("stopped from outside")
 
     for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, stop)
     (run.folder / "terminal").write_text(os.environ["HC_TERMINAL_ID"])
-    why, shown, quota_at, used = "stopped", 0, time.time(), 0
+    why, shown, progress = "stopped", 0, 0
     try:
-        recruit(run, "you", lane, "first peer", "Read the board, then start on the goal.", small)
+        recruit(run, "you", "medium", "first peer", "Read the board, then start on the goal.", lane=first_lane(lane))
         while True:
             notice_ended(run)
             for event in run.events[shown:]:
@@ -523,16 +560,16 @@ def supervise(run, lane, small):
                       *(str(event[key])[:200] for key in ("peer", "claim", "note", "lane", "what", "why", "text") if event.get(key)), flush=True)
             shown = len(run.events)
             if not run.live():
-                why = "finished"
-                break
-            if run.minutes_left() <= 0:
-                why = "time is up"
-                break
-            if time.time() - quota_at > QUOTA_EVERY:
-                quota_at, used = time.time(), spent(run, usage_plan())
-                if used >= run.config["quota"]:
-                    why = f"quota is used up ({used} points)"
+                closed = sum(claim["state"] == "done" for claim in run.claims.values())
+                if run.finished:
+                    why = "finished"
                     break
+                if closed == progress:  # a fresh peer would most likely get stuck too
+                    why = "the last peer left without reaching the goal or finishing a claim"
+                    break
+                progress = closed
+                recruit(run, "supervisor", "medium", "everyone left before the goal was reached",
+                        "Read the board, including --all, and carry on from there.", lane=first_lane(lane))
             time.sleep(2)
     except (Refused, SystemExit) as error:
         why = str(error)
@@ -546,11 +583,10 @@ def supervise(run, lane, small):
                     approval.hc("kill", run.peers[name]["job"])
                 run.add("supervisor", "ended", peer=name, text=why)
             run.add("supervisor", "stop", text=why)
-    done = [claim for claim in run.claims.values() if claim["state"] == "done"]
-    good = why == "finished" and bool(done)
+    good = why == "finished"
+    print(f"\n[agent-run] {'answer' if good else 'stopped: ' + why}")
     minutes = (time.time() - run.config["at"]) / 60
-    print(f"\n[agent-run] {'answer' if good else 'stopped: ' + (why if why != 'finished' else 'nothing was marked done')}")
-    print(f"Team ran {minutes:.0f} min with {len(run.peers)} peers. Run the acceptance tests yourself before you rely on this.\n")
+    print(f"Team ran {minutes:.0f} min with {len(run.peers)} peers. Check the result yourself before you rely on it.\n")
     print(run.board(everything=True))
     print(f"Log: {run.log}", flush=True)
     return 0 if good else 1
@@ -593,10 +629,13 @@ def parser():
     command("edit", "correct a note", "note", "text")
     command("retire", "drop a note or end a peer", "name", "text")
     new = commands.add_parser("recruit", help="start another peer")
-    new.add_argument("lane", choices=LANES)
+    new.add_argument("difficulty", choices=ABLE)
     new.add_argument("why", type=text)
     new.add_argument("handoff", type=text)
+    new.add_argument("--lane", choices=LANES, help="use this lane instead of the best one for the difficulty")
     new.add_argument("--small", action="store_true", help="a small job, allowed on a lane that is LOW")
+    command("lanes", "show what each lane has left")
+    command("finish", "say that the whole goal is reached, with evidence", "text")
     pausing = commands.add_parser("wait", help="pause yourself, or ask a peer to")
     pausing.add_argument("peer", nargs="?")
     pausing.add_argument("why", nargs="?", default="")
@@ -604,18 +643,13 @@ def parser():
     command("wake", "wake or message a peer", "peer", "text")
 
     begin = command("start", "start a run (use agent-run team)", "goal")
-    begin.add_argument("--accept", action="append", default=[], metavar="TEST", help="an acceptance test; repeatable")
-    begin.add_argument("--minutes", type=positive, default=60, help="hard time limit (default 60)")
     begin.add_argument("--max-peers", type=positive, default=4, help="peers at once (default 4)")
-    begin.add_argument("--quota", type=positive, default=10, help="most points of any one subscription (default 10)")
-    begin.add_argument("--lane", choices=LANES, default="pi-vibe", help="lane of the first peer (default pi-vibe)")
-    begin.add_argument("--small", action="store_true", help="a small job, allowed on a lane that is LOW")
+    begin.add_argument("--lane", choices=LANES, default="claude-sonnet", help="lane of the first peer (default claude-sonnet)")
     begin.add_argument("--cwd", default=".", help="folder to work in (default: this one)")
     begin.add_argument("--worktrees", action="store_true", help="give each recruit its own git worktree")
     begin.add_argument("--bg", action="store_true", help="do not wait for it")
     watch = command("supervise", "used by start", "folder")
     watch.add_argument("lane")
-    watch.add_argument("--small", action="store_true")
     return main_parser
 
 
@@ -624,7 +658,10 @@ def main():
     if args.command == "start":
         return start(args)
     if args.command == "supervise":
-        return supervise(Run(args.folder), args.lane, args.small)
+        return supervise(Run(args.folder), args.lane)
+    if args.command == "lanes":
+        print(lanes(usage_plan()))
+        return 0
     if not args.run:
         raise Refused("not in a team; name a run with --run")
     run = Run(args.run if "/" in args.run else TEAMS / args.run)
@@ -646,12 +683,14 @@ def main():
     elif args.command == "retire":
         said = retire(run, me, args.name, args.text)
     elif args.command == "recruit":
-        said = "{} started in {}".format(*recruit(run, me, args.lane, args.why, args.handoff, args.small))
+        said = "{} started on {}".format(*recruit(run, me, args.difficulty, args.why, args.handoff, args.small, args.lane))
+    elif args.command == "finish":
+        finish(run, me, args.text)
     elif args.command == "wait":
         said = pause(run, me, args.peer, args.why) or "ok" if args.peer else wait(run, me, args.minutes)
     elif args.command == "wake":
         wake(run, me, args.peer, args.text)
-    print(f"{said}\n({max(0, run.minutes_left()):.0f} min left)")
+    print(said)
     return 0
 
 

@@ -5,9 +5,9 @@ set -euo pipefail
 
 usage() {
   cat >&2 << 'EOF'
-usage: agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|pi-sol|claude|agy|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
-       agent-run claude "<task>" [--account 1|2]  # defaults to automatic selection
-       agent-run team "<goal>" [--accept "test"] [--minutes 60] [--max-peers 4] [--quota 10] [--lane pi-vibe] [--cwd dir] [--worktrees] [--small] [--bg]
+usage: agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|pi-sol|claude|claude-sonnet|agy|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
+       agent-run claude|claude-sonnet "<task>" [--account 1|2]  # Opus or Sonnet; picks the account itself
+       agent-run team "<goal>" [--max-peers 4] [--lane claude-sonnet] [--cwd dir] [--worktrees] [--bg]
        agent-run wait <job>
        agent-run approve|deny <job> <request> ["note"]
 
@@ -60,7 +60,7 @@ while [ "$#" -gt 0 ]; do
     --on) ON="${2:?--on requires a machine}"; shift 2 ;;
     --local) ON=""; shift ;;
     --account)
-      [[ "$LANE" == claude && "${2:-}" =~ ^[12]$ ]] || usage
+      [[ "$LANE" == claude* && "${2:-}" =~ ^[12]$ ]] || usage
       ACCOUNT="$2"
       shift 2 ;;
     --project) PACK_ARGS+=(--project "${2:?--project requires a slug}"); shift 2 ;;
@@ -119,6 +119,9 @@ RUN_ONCE="$DOT_HOME/.pi/extensions/run-once.ts"
 GUARD="$DOT_HOME/.pi/extensions/approval-guard.ts"
 LIVE_RUN_ONCE="$DOT_HOME/.local/share/agent-run/live-run-once.py"
 
+CLAUDE_MODEL=opus
+[ "$LANE" != claude-sonnet ] || CLAUDE_MODEL=sonnet
+
 case "$LANE" in
   pi-vibe|pi-ios|pi-robotics|pi-desktop|pi-sol)
     PI_PROFILE="${LANE#pi-}"
@@ -130,8 +133,8 @@ case "$LANE" in
     PI_ARGS=(--model "$lane_model" --thinking high --no-session)
     CMD=("$PI_BIN" --agent-dir "$HOME/.pi/profiles/$PI_PROFILE/agent" "${PI_ARGS[@]}" -e "$GUARD" -e "$RUN_ONCE" -- "$TASK")
     ;;
-  claude)
-    CMD=(python3 "$LIVE_RUN_ONCE" claude "$CLAUDE_BIN" --model opus --effort medium --permission-mode auto "$TASK")
+  claude|claude-sonnet)
+    CMD=(python3 "$LIVE_RUN_ONCE" claude "$CLAUDE_BIN" --model "$CLAUDE_MODEL" --effort medium --permission-mode auto "$TASK")
     ;;
   agy)
     CMD=(python3 "$LIVE_RUN_ONCE" agy "$AGY_BIN" --model gemini-helium-high --dangerously-skip-permissions "$TASK")
@@ -158,10 +161,10 @@ if [ -n "$ON" ]; then
       REMOTE+='profile="$1"; shift; exec pi --agent-dir "$HOME/.pi/profiles/$profile/agent" -e "$HOME/.dotfiles/home/.pi/extensions/approval-guard.ts" -e "$HOME/.dotfiles/home/.pi/extensions/run-once.ts" "$@"'
       CMD=("$PI_PROFILE" "${PI_ARGS[@]}" -- "$TASK")
       ;;
-    claude)
+    claude|claude-sonnet)
       # shellcheck disable=SC2016
       REMOTE+='exec python3 "$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py" claude "$(PATH="/opt/homebrew/bin:$PATH" whence -p claude)" "$@"'
-      CMD=(--model opus --effort medium --permission-mode auto "$TASK")
+      CMD=(--model "$CLAUDE_MODEL" --effort medium --permission-mode auto "$TASK")
       ;;
     agy)
       # shellcheck disable=SC2016
@@ -175,7 +178,7 @@ fi
 # Marks the job for approval.py, which passes risky commands up to the caller.
 # Do not use an ambient pay-as-you-go key for the subscription lanes.
 case "$LANE" in
-  claude) CMD=(env AGENT_RUN_JOB=1 "AGENT_RUN_CLAUDE_ACCOUNT=$ACCOUNT" "${CMD[@]}") ;;
+  claude|claude-sonnet) CMD=(env AGENT_RUN_JOB=1 "AGENT_RUN_CLAUDE_ACCOUNT=$ACCOUNT" "${CMD[@]}") ;;
   pi-sol) CMD=(env -u OPENAI_API_KEY AGENT_RUN_JOB=1 "${CMD[@]}") ;;
   *) CMD=(env AGENT_RUN_JOB=1 "${CMD[@]}") ;;
 esac
