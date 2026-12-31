@@ -9,7 +9,8 @@ the job's Herdr Core terminal, which also works for jobs on other machines.
 
 For the orchestrator, used by agent-run:
   approval.py wait <job>                       until it ends (its exit code) or asks (3)
-  approval.py decide <job> <id> yes|no [note]  answer a request
+  approval.py decide <job> <id> yes|no [note]  answer a request, print what to wait for next
+A team's job (teamctl) also passes on what its peers ask.
 """
 import json
 import os
@@ -287,31 +288,51 @@ def hook(agent):
         print(json.dumps({"decision": decision, "reason": reason}))
 
 
+def result(job):
+    """What a finished job reported."""
+    # The screen holds the whole session; the answer follows the last marker.
+    screen = hc("read", job, "--lines", "2000").stdout
+    marker = max(screen.rfind("\n[agent-run] "), 0)
+    return re.sub(r"\n{3,}", "\n\n", screen[marker:]).strip()
+
+
+def peers(job):
+    """The live jobs of a team, by address."""
+    rows = json.loads(hc("ls", "--json").stdout or "{}").get("terminals", [])
+    return [row["address"] for row in rows if row.get("parent") == job and row["state"] == "live"]
+
+
+def open_requests(job, state):
+    labels = state["labels"]
+    return [(job, state["name"], k[4:], json.loads(v)) for k, v in labels.items()
+            if k.startswith("ask-") and f"answer-{k[4:]}" not in labels]
+
+
 def wait(job):
     while True:
         state = info(job)
         if state["state"] != "live":
             break
-        labels = state["labels"]
-        asks = {k[4:]: json.loads(v) for k, v in labels.items() if k.startswith("ask-") and f"answer-{k[4:]}" not in labels}
+        asks = open_requests(job, state)
+        for peer in peers(state["address"]) if "team" in state["labels"] else ():
+            asks += open_requests(peer, info(peer))
         if asks:
-            for request, ask_ in asks.items():
-                print(f"[agent-run] {state['name']} needs approval: {ask_['reason']}\n  folder:  {ask_['cwd']}\n  command: {ask_['command']}")
-                print(f"  agent-run approve {job} {request}\n  agent-run deny {job} {request} \"why\"")
+            for asker, name, request, ask_ in asks:
+                print(f"[agent-run] {name} needs approval: {ask_['reason']}\n  folder:  {ask_['cwd']}\n  command: {ask_['command']}")
+                print(f"  agent-run approve {asker} {request}\n  agent-run deny {asker} {request} \"why\"")
             print("The job is paused. Each of these answers it, then waits for the job again.")
             return NEEDS_APPROVAL
         time.sleep(2)
-    # The screen holds the whole session; the answer follows the last marker.
-    screen = hc("read", job, "--lines", "2000").stdout
-    marker = max(screen.rfind("\n[agent-run] "), 0)
-    print(re.sub(r"\n{3,}", "\n\n", screen[marker:]).strip())
+    print(result(job))
     return 1 if state["exit_code"] is None or state["reason"] == "killed" else state["exit_code"]
 
 
 def decide(job, request, verdict, note=""):
-    if f"ask-{request}" not in info(job)["labels"]:
+    labels = info(job)["labels"]
+    if f"ask-{request}" not in labels:
         raise RuntimeError(f"{job} has no open request {request}")
     hc("label", job, f"answer-{request}={verdict}:{note}").check_returncode()
+    print(labels.get("team-of", job))
 
 
 def main():

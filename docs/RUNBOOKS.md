@@ -141,6 +141,25 @@ Studio first on the laptop: `export AGENT_RUN_ON=studio` in the laptop shell. Us
 
 Add named memory to a task: `agent-run claude "..." --project agent-system` (needs `~/projects/agent-memory-vault`).
 
+### Team runs (experiment)
+
+A few equal peers work on one goal without a boss: any peer may recruit, pause, wake or retire another and correct the shared board. The idea is from SMAT (arXiv:2612.34628), an unreviewed preprint. Use it for long work that splits up and has objective tests, not for small tasks, judgment calls or anything irreversible.
+
+```bash
+cd "$(agent-worktree <slug>)"    # start on a branch, with the files it needs committed
+agent-run team "<goal>" --accept "npm test passes" --accept "<another test>"
+```
+
+It starts one peer on `pi-vibe`. Limits: `--minutes 60`, `--max-peers 4` at once, and `--quota 10`, the most percentage points of any one subscription's week or month (from `ai-usage --plan`, so other work on the account counts too). When time or quota is used up, every peer is stopped. Peers share the folder and may edit only what they claimed; `--worktrees` gives each recruit its own worktree instead (`agent-worktree --done <run>-<peer>` removes it afterwards).
+
+- It waits like any other job, and exit code 3 means a peer is paused on a risky command. `--bg` returns at once; `agent-run wait <address>` picks it up again. `hc kill <address>` stops the whole team.
+- Peers are ordinary `agent-run` jobs in Heeler. Look in with `teamctl --run <team-name> board` (`--all` for retired notes, `--log` for every change). You can also `post`, `edit`, `wake` and `retire`.
+- `teamctl recruit` refuses lanes at `WAIT`, `KEEP BACK`, `USED UP` or `UNKNOWN`. A lane at `SESSION LOW` or `WEEK LOW` takes only a job marked `--small`, and so does the first peer.
+- Claims are checked between peers, not against the files they really edit, and evidence is what the peer wrote. Read the diff and run the acceptance tests yourself.
+- Runs stay on this machine, in `~/.local/state/agent-run/teams/<team-name>`. `log.jsonl` is append-only, by a macOS file flag too: to delete a run, first `chflags nouappend` it.
+
+Tests: `python3 -m unittest discover home/.local/share/agent-run`.
+
 ### Two Claude accounts
 
 Run `claude2 auth login` once per Mac and select the second subscription. Open `claude2` in a trusted project and send a message to populate its usage. Use `claude` or `cc` for account 1 and `claude2` or `cc2` for account 2. The `cc` shortcuts enable Remote Control and bypass tool permission prompts. Resume a session with the command that started it.

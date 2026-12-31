@@ -19,8 +19,9 @@
 ## Model routing
 
 - Claude Code orchestrates with Opus on medium effort by default (Sonnet is fine for lighter orchestration). When Claude is unavailable, hand off the goal, decisions, worktrees, live jobs, and remaining checks to `codex-sol` (GPT-6.2 Sol, high) or `agy-helium` (Gemini Helium High), whichever has more headroom. This is a fresh session, not a Claude transcript import.
-- As a Pi worker, complete the assigned task, verify it, and report evidence and remaining risks. Do not delegate further or switch models.
+- As a Pi worker, complete the assigned task, verify it, and report evidence and remaining risks. Do not delegate further or switch models. The one exception is a team run (you were given a team charter): there, recruit only with `teamctl recruit`.
 - As orchestrator, delegate with `agent-run` so jobs show live in Heeler. Use the native Pi `sol` subagent or an in-session Claude subagent only when the task benefits from staying in the current session.
+- `agent-run team "<goal>"` is an experiment for long, decomposable, objectively testable work (rebuilds, migrations, broad refactors, bug sweeps, research plus prototype). Never for small tasks, email, judgment calls or irreversible work. It does not replace the orchestrator: you still answer risky commands and run the acceptance tests. Keep the defaults; more than 4 peers needs my approval like any swarm. See `docs/RUNBOOKS.md` in the dotfiles.
 - Pick by difficulty first:
   - OpenCode Pi is the workhorse: `agent-run pi-vibe` (Hy4.1 Flash), or `pi-ios`, `pi-robotics`, `pi-desktop` by job. Use it for features, UI, research, reviews, ordinary bugs, refactors, and tests.
   - Gemini Helium High (`agent-run agy`) handles architecture and really hard bugs: unclear causes after a proper look, races, memory issues, and cross-system problems.

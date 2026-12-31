@@ -7,6 +7,7 @@ usage() {
   cat >&2 << 'EOF'
 usage: agent-run <pi-vibe|pi-ios|pi-robotics|pi-desktop|pi-sol|claude|agy|hermes> "<task>" [--bg] [--name x] [--cwd dir] [--on machine] [--project slug] [--person slug]
        agent-run claude "<task>" [--account 1|2]  # defaults to automatic selection
+       agent-run team "<goal>" [--accept "test"] [--minutes 60] [--max-peers 4] [--quota 10] [--lane pi-vibe] [--cwd dir] [--worktrees] [--small] [--bg]
        agent-run wait <job>
        agent-run approve|deny <job> <request> ["note"]
 
@@ -16,14 +17,24 @@ EOF
   exit 1
 }
 
-APPROVAL="$HOME/.dotfiles/home/.local/share/agent-run/approval.py"
+# The home folder of the checkout this script is in.
+DOT_HOME="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+APPROVAL="$DOT_HOME/.local/share/agent-run/approval.py"
+if [ -n "${AGENT_TEAM:-}" ]; then
+  case "${1:-}" in
+    wait|approve|deny) ;;
+    *) echo "agent-run: inside a team, use teamctl recruit" >&2; exit 1 ;;
+  esac
+fi
 case "${1:-}" in
+  team) shift; exec "$DOT_HOME/.local/bin/teamctl" start "$@" ;;
   wait) [ "$#" -eq 2 ] || usage; exec python3 "$APPROVAL" wait "$2" ;;
   approve|deny)
     [ "$#" -ge 3 ] || usage
     [ "$1" = approve ] && VERDICT=yes || VERDICT=no
-    python3 "$APPROVAL" decide "$2" "$3" "$VERDICT" "${4:-}"
-    exec python3 "$APPROVAL" wait "$2" ;;
+    # Then wait again: for the job, or for its whole team.
+    JOB="$(python3 "$APPROVAL" decide "$2" "$3" "$VERDICT" "${4:-}")"
+    exec python3 "$APPROVAL" wait "$JOB" ;;
 esac
 
 [ "$#" -ge 2 ] || usage
@@ -38,6 +49,8 @@ CWD=""
 ON="${AGENT_RUN_ON:-}"
 PACK_ARGS=()
 ACCOUNT=auto
+TEAM=""
+PEER=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -52,6 +65,9 @@ while [ "$#" -gt 0 ]; do
       shift 2 ;;
     --project) PACK_ARGS+=(--project "${2:?--project requires a slug}"); shift 2 ;;
     --person) PACK_ARGS+=(--person "${2:?--person requires a slug}"); shift 2 ;;
+    # Used by teamctl: the run folder and the name of this peer.
+    --team) TEAM="${2:?--team requires a folder}"; shift 2 ;;
+    --peer) PEER="${2:?--peer requires a name}"; shift 2 ;;
     -h|--help) usage ;;
     *) echo "agent-run: unknown arg: $1" >&2; usage ;;
   esac
@@ -65,6 +81,11 @@ fi
 
 [ -n "$NAME" ] || NAME="${LANE}-$(date +%H%M%S)"
 HC_ARGS=(run --bg --name "$NAME")
+if [ -n "$TEAM" ]; then
+  # Peers belong to the team's supervisor, not to the peer that recruited them.
+  TEAM_TERMINAL="$(cat "$TEAM/terminal")"
+  HC_ARGS+=(--parent "$TEAM_TERMINAL" --no-notify --label "team-of=$TEAM_TERMINAL")
+fi
 if [ -n "$ON" ]; then
   # Local paths may not exist on the other machine, so pass --cwd only if asked.
   HC_ARGS+=(--on "$ON")
@@ -94,9 +115,9 @@ HERMES_BIN="$HOME/.local/bin/hermes"
 
 # Pi runs in its live UI so it can be watched and steered (Heeler, hc attach).
 # This extension closes it when the task is done; the script does so for Claude and agy.
-RUN_ONCE="$HOME/.dotfiles/home/.pi/extensions/run-once.ts"
-GUARD="$HOME/.dotfiles/home/.pi/extensions/approval-guard.ts"
-LIVE_RUN_ONCE="$HOME/.dotfiles/home/.local/share/agent-run/live-run-once.py"
+RUN_ONCE="$DOT_HOME/.pi/extensions/run-once.ts"
+GUARD="$DOT_HOME/.pi/extensions/approval-guard.ts"
+LIVE_RUN_ONCE="$DOT_HOME/.local/share/agent-run/live-run-once.py"
 
 case "$LANE" in
   pi-vibe|pi-ios|pi-robotics|pi-desktop|pi-sol)
@@ -158,6 +179,7 @@ case "$LANE" in
   pi-sol) CMD=(env -u OPENAI_API_KEY AGENT_RUN_JOB=1 "${CMD[@]}") ;;
   *) CMD=(env AGENT_RUN_JOB=1 "${CMD[@]}") ;;
 esac
+[ -z "$TEAM" ] || CMD=(env "AGENT_TEAM=$TEAM" "AGENT_TEAM_PEER=$PEER" "${CMD[@]}")
 
 SPAWN_JSON="$("$HC" "${HC_ARGS[@]}" -- "${CMD[@]}")"
 ADDR="$(printf '%s' "$SPAWN_JSON" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("address") or "")')"

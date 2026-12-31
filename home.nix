@@ -141,6 +141,8 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/cc2";
   home.file.".local/bin/agent-run".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/agent-run";
+  home.file.".local/bin/teamctl".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/teamctl";
   home.file.".local/bin/agent-worktree".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.local/bin/agent-worktree";
   home.file.".local/bin/desk".source =
